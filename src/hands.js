@@ -15,9 +15,9 @@ export function skinMaterials() {
   SKIN = new THREE.MeshPhysicalMaterial({
     map: tex(`assets/tex/hand_albedo${HK}.jpg`, true), normalMap: tex(`assets/tex/hand_normal${HK}.jpg`), normalScale: new THREE.Vector2(1, 1),
     roughnessMap: tex(`assets/tex/hand_rough${HK}.jpg`), roughness: 1.0, metalness: 0,
-    sheen: 0.22, sheenColor: new THREE.Color(0xffc4b0), sheenRoughness: 0.6, specularIntensity: 0.55,
+    sheen: 0.08, sheenColor: new THREE.Color(0xd89880), sheenRoughness: 0.7, specularIntensity: 0.3,
   });
-  SKIN.color.setRGB(1.0, 0.8, 0.66); SKIN.emissive = new THREE.Color(0x3a1408); SKIN.emissiveIntensity = 0.55; // warm natural skin even in dim night light (no white clay)
+  SKIN.color.setRGB(0.64, 0.43, 0.32); SKIN.emissive = new THREE.Color(0x3a1408); SKIN.emissiveIntensity = 0.1; // v9b: warmer, deeper tone; less emissive so the knuckles/creases shade (no plastic look) // warm natural skin even in dim night light (no white clay)
   // MyChief skin PBR as a tiled micro-detail layer on top of the baked hand maps (skin only: the nail material is untouched).
   // Albedo is normalised around its mean so it adds pores/blotches without changing the hand's overall tone.
   const dA = tex('assets/tex/mychief/mychief-skin-albedo.jpg', true), dN = tex('assets/tex/mychief/mychief-skin-normal.jpg'), dR = tex('assets/tex/mychief/mychief-skin-rough.jpg');
@@ -27,11 +27,11 @@ export function skinMaterials() {
     Object.assign(sh.uniforms, { tSkA: { value: dA }, tSkN: { value: dN }, tSkR: { value: dR } });
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tSkA, tSkN, tSkR;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec2 skUv = vMapUv * 9.0; vec3 skA = texture2D(tSkA, skUv).rgb; diffuseColor.rgb *= mix(vec3(1.0), skA / vec3(0.56, 0.27, 0.19), 0.28);`)
+        vec2 skUv = vMapUv * 9.0; vec3 skA = texture2D(tSkA, skUv).rgb; diffuseColor.rgb *= mix(vec3(1.0), skA / vec3(0.56, 0.27, 0.19), 0.42);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor * mix(1.0, texture2D(tSkR, skUv).g * 2.0, 0.3), 0.25, 1.0);`)
+        roughnessFactor = clamp(roughnessFactor * mix(1.0, texture2D(tSkR, skUv).g * 2.0, 0.45), 0.42, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec3 dn = texture2D(tSkN, skUv).xyz * 2.0 - 1.0; dn.xy *= 0.6; normal = normalize(normal + tbn * vec3(dn.xy, 0.0)); }`);
+        { vec3 dn = texture2D(tSkN, skUv).xyz * 2.0 - 1.0; dn.xy *= 1.1; normal = normalize(normal + tbn * vec3(dn.xy, 0.0)); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
         float wrapAmt = 0.0;

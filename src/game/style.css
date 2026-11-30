@@ -171,3 +171,5 @@ body.cine #gadgetbar, body.cine #cross, body.cine #prompt, body.cine #ammo, body
 
 /* v9: on touch screens the kit/notes line sits bottom-centre: lift the gadget bar above it */
 @media (hover: none) and (pointer: coarse) { #gadgetbar { bottom: calc(40px + env(safe-area-inset-bottom)); } }
+/* v9b: desktop radio text sits bottom-left (radio-log style) so it never covers the held gun; cutscenes keep it centred */
+body:not(.touchui):not(.cine) #subs{left:3vw;transform:none;max-width:min(520px,36vw);text-align:left;bottom:8vh;font-size:17px}

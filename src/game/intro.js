@@ -54,7 +54,7 @@ export class Intro {
     rh.position.copy(rp); wheel.add(rh); orient(rh, V(-Math.sin(th), Math.cos(th), 0), V(Math.cos(th) * 0.35, Math.sin(th) * 0.35, 1).normalize(), bd);
     rh.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); this.rhHand = rh.children[0];
     // v7 arms: ranger-jacket sleeves (canvas twill, cuff, folds) on BOTH arms, forearm + upper arm to the shoulder (built below)
-    skinMaterials().skin.color.setRGB(0.6, 0.48, 0.4); // low golden-hour sun straight through the windshield: keep the skin from clipping to white (restored in finish)
+    skinMaterials().skin.color.setRGB(0.42, 0.29, 0.22); // low golden-hour sun straight through the windshield: keep the skin from clipping to white (restored in finish)
     // left hand + radio: solved grip (palm on the back, fingers round the side onto the front edge, thumb on the PTT)
     const hand = buildHand('R'); const sol = walkieGrip(hand); poseHand(hand, sol.pose); hand.position.copy(sol.p); hand.quaternion.copy(sol.q);
     hand.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.receiveShadow = true; o.castShadow = true; } });
@@ -128,7 +128,7 @@ export class Intro {
     if (c.id === 'fade_black') { g.fadeTo(1, c.fade_duration_s || 2); setTimeout(() => this.finish(), (c.fade_duration_s || 2) * 1000 + 300); }
   }
   finish() {
-    skinMaterials().skin.color.setRGB(1.0, 0.8, 0.66); for (const sl of this.sleeves || []) { if (sl.upper) sl.upper.removeFromParent(); if (sl.elbow) sl.elbow.removeFromParent(); }
+    skinMaterials().skin.color.setRGB(0.64, 0.43, 0.32); for (const sl of this.sleeves || []) { if (sl.upper) sl.upper.removeFromParent(); if (sl.elbow) sl.elbow.removeFromParent(); }
     if (this.done) return; this.done = true; const g = this.g; const a = g.audio;
     a.stopLoop('truck', 0.3); a.stopLoop('truckIdle', 0.3); a.birds(false); g.subtitle(null);
     for (const l of this.lines) l.said = true;

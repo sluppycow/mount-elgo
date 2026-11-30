@@ -14,8 +14,8 @@ const easeIn = (t) => t * t * t;
 
 // ---- base layout (tweakable) ----
 export const VM = {
-  gunPos: new THREE.Vector3(0.052, -0.066, -0.265),
-  gunRot: new THREE.Euler(0.05, 0.12, -0.04),
+  gunPos: new THREE.Vector3(0.046, -0.08, -0.27), // v9b: lower + straighter (no cant)
+  gunRot: new THREE.Euler(0.02, 0.085, 0.0),
   rh: { p: new THREE.Vector3(0.025, -0.035, 0.060), back: new THREE.Vector3(1, 0, 0), fwd: new THREE.Vector3(0, -0.3, -0.95) },
   lh: { p: new THREE.Vector3(-0.041, -0.024, 0.040), back: new THREE.Vector3(-1, 0, 0), fwd: new THREE.Vector3(0, -0.65, -0.76) },
   torch: { p: new THREE.Vector3(0.072, -0.088, -0.31), r: new THREE.Euler(0.07, 0.17, -1.92) }, // v6: overhand duty grip, rolled so the back of the hand faces up/out

@@ -24,7 +24,7 @@ export class RifleVM {
     this.ammo = { mag: 0, chamber: 0, reserve: 0, cap: RIFLE.magCap }; this.ads = false; this.adsK = 0; this.busy = null; this.recoil = 0; this.recV = 0; this.lightOn = false; this.onEvent = null; this.casings = [];
     // hands
     this.rh = buildHand('R'); this.rifle.add(this.rh); this.lh = buildHand('L'); this.rifle.add(this.lh); this.placeHands();
-    this.sleeves = [addSleeve(this.rh, { len: 0.75 }), addSleeve(this.lh, { len: 0.75 })];
+    this.sleeves = [addSleeve(this.rh, { len: 0.26, upperParent: this.g }), addSleeve(this.lh, { len: 0.26, upperParent: this.g })]; // v9b: forearm + upper arm to the shoulder (no 75 cm tube across the screen)
     // muzzle flash (sprite + side petals) and a local light on the hands
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashSprite(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); this.flash.visible = false; U.muzzle.add(this.flash); this.flash.position.z = -0.05;
     this.petal = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.08), new THREE.MeshBasicMaterial({ map: this.flash.material.map, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false, side: THREE.DoubleSide }));
@@ -34,7 +34,8 @@ export class RifleVM {
     this.tip = new THREE.Object3D(); this.tip.position.set(0, 0, -0.075); U.light.add(this.tip);
     this.lens = U.light.children.find(o => o.isMesh && o.material && o.material.emissive) || null;
     this.g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
-    this.hip = V(0.145, -0.13, -0.52); this.hipRot = V(-0.03, 0.07, -0.04); // v9: shouldered low-ready (butt in the shoulder pocket, not held out at arm's length)
+    this.hip = V(0.1, -0.105, -0.6); this.hipRot = V(-0.03, 0.05, -0.05); // v9b: hip carry, muzzle forward/slightly down, firing hand on the wrist + support hand under the fore-end both in view; butt runs back under the shoulder (off-frame at 52 deg FOV)
+    this.elbR = V(0.26, -0.38, -0.3); this.elbL = V(-0.06, -0.44, -0.42); this.elbRads = V(0.3, -0.3, -0.08); this.elbLads = V(-0.04, -0.42, -0.34); this._eR = V(0, 0, 0); this._eL = V(0, 0, 0); this.shR = V(0.2, -0.24, 0.12); this.shL = V(-0.22, -0.26, 0.05);
     this.adsPos = this._real ? V(0, -this._scopeY, -this._eyeZ - 0.075) : V(0, -RIFLE.scopeY, -RIFLE.eyeZ - 0.075);
   }
   placeHands() { // v7: anatomical grip solved against the rifle's signed distance field (grip.js solveRifleGrip)
@@ -85,7 +86,8 @@ export class RifleVM {
     this.sx += (THREE.MathUtils.clamp(-lv.x * 0.0008, -0.03, 0.03) - this.sx) * Math.min(1, dt * 6); this.sy += (THREE.MathUtils.clamp(lv.y * 0.0008, -0.03, 0.03) - this.sy) * Math.min(1, dt * 6);
     const mv = ctx.moveAmt || 0; const bob = Math.sin(this.t * 7) * 0.007 * mv * sw; const br = Math.sin(this.t * 1.4) * 0.0018 * (1 - this.adsK * 0.6);
     const p = this.hip.clone().lerp(this.adsPos, this.adsK); const r = this.hipRot.clone().multiplyScalar(1 - this.adsK);
-    this.holder.position.set(p.x + (this.sx * 0.6 + bob) * sw, p.y + br + this.sy * 0.5 * sw - Math.abs(bob) * 0.5 - (1 - this.k) * 0.45 - tilt * 0.12, p.z + this.recoil * 0.06);
+    const rk = b && b.kind === 'reload' ? tilt : tilt * 0.3; // v9b: reloads lift the rifle up/in so both hands and the mag well stay in view
+    this.holder.position.set(p.x + (this.sx * 0.6 + bob) * sw - rk * 0.12, p.y + br + this.sy * 0.5 * sw - Math.abs(bob) * 0.5 - (1 - this.k) * 0.45 + rk * 0.22, p.z + this.recoil * 0.06 + rk * 0.12);
     this.holder.rotation.set(r.x + this.sy * 1.1 * sw + this.recoil * 0.14 - (1 - this.k) * 0.9 + tilt * 0.4, r.y + this.sx * 1.2 * sw, r.z - tilt * 1.4);
     // hands follow the action
     const S = this.S; this.rifle.updateMatrixWorld(true);
@@ -101,7 +103,9 @@ export class RifleVM {
     for (let i = this.casings.length - 1; i >= 0; i--) { const c = this.casings[i]; c.life += dt; c.v.y -= 9.8 * dt * 0.6; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += c.w.x * dt; c.m.rotation.y += c.w.y * dt; if (c.life > 0.9) { this.vm.scene.remove(c.m); this.casings.splice(i, 1); } }
     for (let i = this.smoke.length - 1; i >= 0; i--) { const s = this.smoke[i]; s.life += dt; s.s.position.addScaledVector(s.v, dt); s.s.scale.setScalar(0.05 + s.life * 0.25); s.s.material.opacity = 0.22 * (1 - s.life / s.max); if (s.life > s.max) { this.vm.scene.remove(s.s); s.s.material.dispose(); this.smoke.splice(i, 1); } }
     this.vm.camera.updateMatrixWorld(); this.g.updateMatrixWorld(true);
-    for (const [h, e] of [[this.rh, V(0.22, -0.5, 0.12)], [this.lh, V(-0.3, -0.4, -0.12)]]) aimForearm(h, this.vm.camera.localToWorld(e.clone()));
+    this._eR.copy(this.elbR).lerp(this.elbRads, this.adsK); this._eL.copy(this.elbL).lerp(this.elbLads, this.adsK);
+    for (const [h, e] of [[this.rh, this._eR], [this.lh, this._eL]]) aimForearm(h, this.vm.camera.localToWorld(e.clone()));
+    for (const [sl, sh] of [[this.sleeves[0], this.shR], [this.sleeves[1], this.shL]]) sl.update(this.vm.camera.localToWorld(sh.clone()));
   }
   // weapon-light tip position / direction in the viewmodel camera's space
   lightLocal() { this.tip.updateWorldMatrix(true, false); const inv = this.vm.camera.matrixWorld.clone().invert(); const p = V(0, 0, 0).setFromMatrixPosition(this.tip.matrixWorld).applyMatrix4(inv);

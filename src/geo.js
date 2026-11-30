@@ -11,7 +11,7 @@ export function bearingOf(x, z) { let b = Math.atan2(x, -z) * 180 / Math.PI; ret
 export const TOWER = {
   ground: 0,            // terrain height at tower base
   floor: 20.4,          // cab floor height (seven stories of timber)
-  half: 2.5,            // cab half size (5 x 5 m)
+  half: 2.135,          // cab half size: real USFS L-4 cab is 14 x 14 ft (4.27 m); v8 was 2.5 (5 x 5 m)
   balc: 1.35,           // balcony depth
   wall: 0.1,
   eye: 1.62,

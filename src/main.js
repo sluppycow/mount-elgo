@@ -652,6 +652,7 @@ function lightVM() {
   vm.warm.intensity = night ? (inCab ? 1.1 * pk : 0) : 0; vm.warm.color.set(pk < 0.5 ? 0xff2a1a : 0xffa860); if (pk < 0.5 && inCab) vm.warm.intensity = 0.5 * (Math.sin(G.time * 5) > 0 ? 1 : 0.25);
   // cool moon rim on the slide edge / knuckles; stronger outside
   vm.rim.intensity = night ? (inCab ? 0.55 : 1.0) : 0.15;
+  { const day = THREE.MathUtils.clamp(W.sun.intensity / 2, 0, 1); vm.fill.intensity *= 1 - 0.7 * day; vm.warm.intensity *= 1 - 0.8 * day; } // v9b: lantern fill fades out in daylight (hands no longer blow out to white)
   if (torchW.visible) vm.fill.intensity += 0.6;
   vm.rim.intensity += HZ.flash * 2.5; vm.hemi.intensity += HZ.flash * 0.8;
 }
