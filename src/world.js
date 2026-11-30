@@ -7,6 +7,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mulberry32, fbm } from './noise.js';
 import { pineGeometry, pineMaterials, impostorTexture } from './trees.js';
 import { TER, TerrainTiles, buildRoads, CUTS } from './terrain.js';
+import { loadGround, GROUND_FRAG_HEAD } from './v9/ground.js';
 import { Forest } from './forest.js';
 
 export const QUALITY = {
@@ -73,23 +74,44 @@ function mapTerrainGeometry(M, k) {
   g.translate(-(M.half - size / 2), 0, -(M.half - size / 2));
   g.setAttribute('aForest', new THREE.BufferAttribute(fo, 1)); g.computeVertexNormals(); g.computeBoundingSphere(); return g;
 }
-function mapTerrainMaterial(M, tex, phone) {
+function mapTerrainMaterial(M, tex, phone, small) {
   const L = new THREE.TextureLoader();
   const alb = L.load(M.base + (phone ? 'mychief-map-albedo-2048.jpg' : 'mychief-map-albedo-4096.jpg')); alb.colorSpace = THREE.SRGBColorSpace; alb.anisotropy = phone ? 4 : 8;
   const splat = L.load(M.base + 'mychief-map-splat-1024.png');
-  const m = new THREE.MeshStandardMaterial({ map: alb, roughness: 0.95, metalness: 0 });
+  const GU = loadGround(phone || small); // v9 MyChief ground scans
+  const m = new THREE.MeshStandardMaterial({ map: alb, roughness: 1.0, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uCutA: CUTS.uA, uCutB: CUTS.uB, tGround: { value: tex.ground }, tRock: { value: tex.rock }, tLeaves: { value: tex.leaves }, tGravel: { value: tex.gravel }, tSplat: { value: splat } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed,1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGround, tRock, tLeaves, tGravel, tSplat; varying vec3 vWP; uniform vec4 uCutA[4]; uniform vec4 uCutB[4];')
+    Object.assign(sh.uniforms, GU, { uCutA: CUTS.uA, uCutB: CUTS.uB, tGround: { value: tex.ground }, tRock: { value: tex.rock }, tLeaves: { value: tex.leaves }, tGravel: { value: tex.gravel }, tSplat: { value: splat } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vGNrmW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed,1.0)).xyz; vGNrmW = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GROUND_FRAG_HEAD + '\nuniform sampler2D tGround, tRock, tLeaves, tGravel, tSplat; varying vec3 vWP; uniform vec4 uCutA[4]; uniform vec4 uCutB[4];')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   for (int i = 0; i < 4; i++) { vec2 d = vWP.xz - uCutA[i].xy; vec2 l = vec2(d.x * uCutA[i].z - d.y * uCutA[i].w, d.x * uCutA[i].w + d.y * uCutA[i].z); if (abs(l.x) < uCutB[i].x && abs(l.y) < uCutB[i].y && vWP.y > uCutB[i].z - 0.5) discard; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        { // near detail: tiled CC0 textures weighted by the splat, modulating the satellite albedo; fades out by ~800 m
-          float dist = length(vWP - cameraPosition); float nearK = 1.0 - smoothstep(250.0, 800.0, dist);
-          if (nearK > 0.0) { vec4 sp = texture2D(tSplat, vMapUv); vec2 wp = vWP.xz; float tot = sp.r + sp.g + sp.b + sp.a + 1e-3;
-            vec3 det = (texture2D(tLeaves, wp / 6.0).rgb * sp.r + texture2D(tRock, wp / 8.0).rgb * sp.g + texture2D(tGround, wp / 5.0).rgb * sp.b + texture2D(tGravel, wp / 4.0).rgb * sp.a) / tot;
-            float l = dot(det, vec3(0.333)); diffuseColor.rgb *= mix(vec3(1.0), det / max(0.05, l) * 0.5 + 0.5 * l / 0.35, nearK * 0.75); } }`);
+        float gFade = 1.0, gRgh = 0.95; vec3 gNt = vec3(0.0, 0.0, 1.0);
+        { float dist = length(vWP - cameraPosition); vec4 sp = texture2D(tSplat, vMapUv); vec2 wp = vWP.xz; float tot = sp.r + sp.g + sp.b + sp.a + 1e-3; vec3 base = diffuseColor.rgb;
+          if (uGReady > 0.5) { gFade = smoothstep(uFade.x, uFade.y, dist);
+            if (gFade < 1.0) { // MyChief splat: R forest floor, G dry grass, B mud (wet/cracked by the wet map), rest meadow
+              vec3 gs = texture2D(uSplatGround, vMapUv).rgb; float wetM = texture2D(uMudWet, vMapUv).r; float gw[5];
+              gw[0] = max(0.0, 1.0 - gs.r - gs.g - gs.b); gw[1] = gs.g; gw[2] = gs.b * wetM; gw[3] = gs.b * (1.0 - wetM); gw[4] = gs.r;
+              vec3 gA = vec3(0.0), gN = vec3(0.0); float gR = 0.0, gWs = 0.0;
+              for (int i = 0; i < 5; i++) { vec3 uvw = vec3(vec2(vWP.x, -vWP.z) / uTile[i], float(i)); vec3 a = texture(uGAlb, uvw).rgb; vec3 n = texture(uGNrm, uvw).xyz * 2.0 - 1.0; float r = texture(uGRgh, uvw).r;
+                float w = pow(gw[i], 1.5) * (0.4 + dot(a, vec3(0.6))); gA += a * w; gN += vec3(n.xy * uNScale[i], n.z) * w; gR += r * w; gWs += w; }
+              gWs = max(gWs, 1e-4); gA /= gWs; gR /= gWs; gN = normalize(gN);
+              gA *= mix(vec3(1.0), base / max(vec3(0.04), vec3(dot(base, vec3(0.333)))), 0.18); // a little of the map's large-scale colour breaks the tiling
+              // old splat on top: rock/scree (G) and gravel road/pads (A), satellite-tinted detail as before
+              vec3 rk = texture2D(tRock, wp / 8.0).rgb, gv = texture2D(tGravel, wp / 4.0).rgb; float lr = dot(rk, vec3(0.333)), lg = dot(gv, vec3(0.333));
+              vec3 rockC = base * mix(vec3(1.0), rk / max(0.05, lr) * 0.5 + 0.5 * lr / 0.35, 0.75), gravC = base * mix(vec3(1.0), gv / max(0.05, lg) * 0.5 + 0.5 * lg / 0.35, 0.75);
+              float wr = clamp(sp.g / tot * 1.15, 0.0, 1.0), wg = clamp(sp.a / tot * 1.15, 0.0, 1.0);
+              vec3 nearC = mix(mix(gA, rockC, wr), gravC, wg); gRgh = mix(mix(gR, 0.9, wr), 0.92, wg); gNt = normalize(mix(gN, vec3(0.0, 0.0, 1.0), max(wr, wg) * 0.7));
+              float steep = smoothstep(0.82, 0.55, normalize(vGNrmW).y); // planar (x,z) tiling stretches on steep cuts: hand those to the map colour + rock detail
+              nearC = mix(nearC, mix(base, rockC, 0.35), steep * 0.85); gNt = normalize(mix(gNt, vec3(0.0, 0.0, 1.0), steep * 0.8)); gRgh = mix(gRgh, 0.9, steep);
+              diffuseColor.rgb = mix(nearC, base, gFade); } }
+          else { float nearK = 1.0 - smoothstep(250.0, 800.0, dist);
+            if (nearK > 0.0) { vec3 det = (texture2D(tLeaves, wp / 6.0).rgb * sp.r + texture2D(tRock, wp / 8.0).rgb * sp.g + texture2D(tGround, wp / 5.0).rgb * sp.b + texture2D(tGravel, wp / 4.0).rgb * sp.a) / tot;
+              float l = dot(det, vec3(0.333)); diffuseColor.rgb *= mix(vec3(1.0), det / max(0.05, l) * 0.5 + 0.5 * l / 0.35, nearK * 0.75); } } }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(gRgh, 0.95, gFade);')
+      .replace('#include <normal_fragment_maps>', `if (gFade < 1.0) { vec3 Nw = normalize(vGNrmW); vec3 Tw = normalize(vec3(1.0, 0.0, 0.0) - Nw * Nw.x); vec3 Bw = normalize(vec3(0.0, 0.0, -1.0) + Nw * Nw.z);
+          vec3 nW = normalize(mix(Tw * gNt.x + Bw * gNt.y + Nw * gNt.z, Nw, gFade)); normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz); }`);
   };
   return m;
 }
@@ -353,9 +375,9 @@ export function buildWorld(scene, renderer, qualityName = 'low', opts = {}) {
   W.sky = makeSky(); W.group.add(W.sky);
   // terrain
   W.map = M;
-  if (M && TER.ready) { W.tiles = new TerrainTiles(mapTerrainMaterial(M, tex, phone), qualityName === 'low' ? { near: 230, mid: 850, far: 2100 } : { near: 330, mid: 1200, far: 2800 }); W.terrain = W.tiles.group; W.group.add(W.terrain); }
+  if (M && TER.ready) { W.tiles = new TerrainTiles(mapTerrainMaterial(M, tex, phone, qualityName === 'low'), qualityName === 'low' ? { near: 230, mid: 850, far: 2100 } : { near: 330, mid: 1200, far: 2800 }); W.terrain = W.tiles.group; W.group.add(W.terrain); }
   else { const tg = M ? mapTerrainGeometry(M, { low: 4, medium: 2, high: 2, ultra: 1 }[qualityName] || 4) : terrainGeometry(Q.seg);
-  W.terrain = new THREE.Mesh(tg, M ? mapTerrainMaterial(M, tex, phone) : terrainMaterial(tex)); W.terrain.receiveShadow = true; W.terrain.name = 'terrain'; W.terrain.userData.terrain = true; W.group.add(W.terrain); }
+  W.terrain = new THREE.Mesh(tg, M ? mapTerrainMaterial(M, tex, phone, qualityName === 'low') : terrainMaterial(tex)); W.terrain.receiveShadow = true; W.terrain.name = 'terrain'; W.terrain.userData.terrain = true; W.group.add(W.terrain); }
   // distant ring mountains (silhouettes beyond the playable map)
   {
     const seg = 160, rings = 6, R0 = 7400, R1 = 14000; const pos = [], idx = [];

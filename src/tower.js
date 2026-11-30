@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { TOWER, polar, height , MAPD } from './geo.js';
 import { mulberry32 } from './noise.js';
+import { pbr } from './v9/mats.js';
 import { rbox, paintMaps, rustMaps, grimeAlpha, corkMaps, fabricMaps, leatherMaps, texOf, addBoxAO, fbmField } from './procedural.js';
 
 const F = TOWER.floor, H = TOWER.half, B = TOWER.balc;
@@ -20,13 +21,13 @@ function box(w, h, d, mat, x, y, z, parent) { const m = new THREE.Mesh(rbox(w, h
 export function buildTower(scene, tex, Q) {
   const T = { group: new THREE.Group(), interact: [], colliders: [], bulletMeshes: [], notes: [] };
   const g = T.group; scene.add(g);
-  const wood = new THREE.MeshStandardMaterial({ map: texClone(tex.planks, 0.3, 2), normalMap: texClone(tex.planksN, 0.3, 2), roughnessMap: texClone(tex.planksR, 0.3, 2), color: 0x9a8a78, roughness: 1 });
+  const wood = pbr('weathered_planks', { rep: [0.3, 3], color: 0xa89888 }); // v9: Poly Haven scan, weathered treated timber
   const woodPaint = new THREE.MeshStandardMaterial({ map: texClone(tex.planks, 1, 1), normalMap: texClone(tex.planksN, 1, 1), color: 0x6f5f50, roughness: 0.95 });
   const floorMat = new THREE.MeshStandardMaterial({ map: texClone(tex.brown, 2, 2), normalMap: texClone(tex.brownN, 2, 2), roughnessMap: texClone(tex.brownR, 2, 2), color: 0xa08870 });
   const TLm = new THREE.TextureLoader(); const mw = (f, srgb) => { const t = TLm.load('assets/tex/mychief/mychief-wood-' + f + '.jpg'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const MW = { a: mw('albedo', true), n: mw('normal'), r: mw('rough') };
   // MyChief weathered planks: rows run horizontally like real lap siding / board walls
-  const wallMat = new THREE.MeshStandardMaterial({ map: texClone(MW.a, 1.6, 0.8), normalMap: texClone(MW.n, 1.6, 0.8), roughnessMap: texClone(MW.r, 1.6, 0.8), color: 0xd8ccbc, roughness: 1 });
+  const wallMat = pbr('weathered_plank_siding', { rep: [3.2, 0.64], color: 0xd6c6b2 }); // v9: lap siding scan (L-4 cabs were sided 1x6 drop siding)
   // chipped white lookout paint on the window frames/trim (bare grey wood shows through), iron hardware, rusted catwalk steel
   const PT = paintMaps('trim', 0xd6d0bf, 0x6b5a48, { seed: 23, chips: 0.75, grime: 0.7 });
   const trim = new THREE.MeshStandardMaterial({ map: texOf(PT.map, { srgb: true, rep: [1, 2] }), roughnessMap: texOf(PT.rough, { rep: [1, 2] }), normalMap: texOf(PT.normal, { rep: [1, 2] }), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 1 });
@@ -126,8 +127,25 @@ export function buildTower(scene, tex, Q) {
   // ceiling and roof
   const ceil = box(2 * H, 0.06, 2 * H, woodPaint, 0, top + 0.03, 0, cab); ceil.castShadow = false;
   const roofG = new THREE.ConeGeometry((H + B + 0.25) * Math.SQRT2, 1.15, 4, 1, false); roofG.rotateY(Math.PI / 4);
-  const roof = new THREE.Mesh(roofG, new THREE.MeshStandardMaterial({ color: 0x3a3631, roughness: 0.7, metalness: 0.35 })); roof.position.y = top + 0.65; roof.castShadow = true; cab.add(roof);
+  const roof = new THREE.Mesh(roofG, pbr('shingles', { rep: [32, 4.3], color: 0x7f766c })); roof.position.y = top + 0.65; roof.castShadow = true; cab.add(roof);
   const lightning = beam(new THREE.Vector3(0, top + 1.1, 0), new THREE.Vector3(0, top + 2.0, 0), 0.02, 0.02, metal); cab.add(lightning);
+  // ---------- v9: real L-4 details (USFS 1936 L-4 plan; cf. Hager Mtn OR, Kelly Butte WA, Promontory Butte AZ) ----------
+  { // awning shutters hinged at the window head and propped out on poles, as the cabs were left in fire season
+    const shM = pbr('weathered_planks', { rep: [2, 0.7], color: 0x9a8b7a }); const a = 0.45, L = 1.1, hz = top - 0.2;
+    for (const ry of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { const sg = new THREE.Group(); sg.rotation.y = ry; cab.add(sg);
+      for (const [x0, x1] of [[-H + 0.02, -0.03], [0.03, H - 0.02]]) { const wdt = x1 - x0, cx = (x0 + x1) / 2; const piv = new THREE.Group(); piv.position.set(cx, hz, H + 0.07); piv.rotation.x = a; sg.add(piv);
+        const sh = box(wdt, 0.035, L, shM, 0, 0, L / 2, piv); sh.castShadow = !!Q.shadows; box(wdt, 0.05, 0.07, trimGreen, 0, -0.03, L - 0.04, piv); box(wdt, 0.05, 0.07, trimGreen, 0, -0.03, 0.05, piv);
+        for (const xx of [-wdt / 2 + 0.12, wdt / 2 - 0.12]) { const tip = new THREE.Vector3(cx + xx, hz - Math.sin(a) * L * 0.85, H + 0.07 + Math.cos(a) * L * 0.85); sg.add(beam(new THREE.Vector3(cx + xx, wallH - 0.05, H + 0.06), tip, 0.035, 0.035, wood)); } } } }
+  { // lightning protection: copper down-conductor from the rod over the roof, down a corner post and leg to a ground rod
+    const cu = new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.45, metalness: 0.9 }); const Rc = H + B - 0.08;
+    const pts = [new THREE.Vector3(0, top + 1.12, 0), new THREE.Vector3(Rc - 0.1, top + 0.22, Rc - 0.1), new THREE.Vector3(Rc + 0.08, top - 0.05, Rc + 0.08), new THREE.Vector3(Rc + 0.08, 0.02, Rc + 0.08), new THREE.Vector3(legTop + 0.16, -0.12, legTop + 0.16)];
+    for (let i = 0; i < pts.length - 1; i++) { const m = beam(pts[i], pts[i + 1], 0.012, 0.012, cu); m.castShadow = false; cab.add(m); }
+    const gB = new THREE.Vector3(legBot + 0.2, height(legBot + 0.2, legBot + 0.2) - 0.05, legBot + 0.2); const m = beam(new THREE.Vector3(legTop + 0.16, F - 0.12, legTop + 0.16), gB, 0.012, 0.012, cu); m.castShadow = false; g.add(m); }
+  { // guy cables from the cab sills to buried deadmen (timber towers on exposed summits were guyed at the four corners)
+    const cable = new THREE.MeshStandardMaterial({ color: 0x55585a, roughness: 0.4, metalness: 0.9 }); const concG = new THREE.MeshStandardMaterial({ color: 0x8a8780, roughness: 0.95 });
+    for (const [sx, sz] of corners) { const ax = sx * 13.5, az = sz * 13.5; const ay = Math.min(height(ax, az), height(ax - sx * 0.3, az - sz * 0.3)); const a0 = new THREE.Vector3(sx * (legTop + 0.05), F - 0.25, sz * (legTop + 0.05)), a1 = new THREE.Vector3(ax, ay + 0.25, az);
+      const w = beam(a0, a1, 0.014, 0.014, cable); w.castShadow = false; g.add(w); const tb = a1.clone().lerp(a0, 0.06); const tbk = beam(tb, a1.clone().lerp(a0, 0.03), 0.04, 0.04, metal); g.add(tbk);
+      box(0.6, 0.5, 0.6, concG, ax, ay - 0.05, az, g); T.colliders && T.colliders.push && false; } }
   // balcony posts holding roof + railings
   const R = H + B - 0.08;
   for (const [sx, sz] of corners) box(0.14, top, 0.14, wood, sx * R, top / 2, sz * R, cab);

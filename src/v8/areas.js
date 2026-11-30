@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { TER, groundY, terrainHeight, nearestRoad, roadAt, addCut, addFloor, CUTS } from '../terrain.js';
 import { loadProp, placeProp, instanceProp, preload } from './props.js';
 import { buildGadgetMesh } from './gadgets.js';
+import { archBuilding, archMats, Kit } from '../v9/arch.js';
+import { pbr } from '../v9/mats.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const H = (i, s) => { let h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(s, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x27d4eb2f); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
 // box with UVs in metres (texture tiles every `t` m)
@@ -28,12 +30,12 @@ export class Areas {
       roof: new THREE.MeshStandardMaterial({ color: 0x3f5240, roughness: 0.55, metalness: 0.55, normalMap: corrugated(), normalScale: new THREE.Vector2(1.2, 1.2) }),
       tin: new THREE.MeshStandardMaterial({ color: 0x8c8a84, roughness: 0.5, metalness: 0.7, normalMap: corrugated() }),
       conc: new THREE.MeshStandardMaterial({ color: 0x8a8780, roughness: 0.95 }),
-      timber: new THREE.MeshStandardMaterial({ map: rep(T.brown), normalMap: rep(T.brownN), color: 0x5e4a36, roughness: 1 }),
+      timber: pbr('weathered_planks', { rep: 1 / 1.6, color: 0x7a6650 }), // v9 scan
       rock: new THREE.MeshStandardMaterial({ map: rep(T.rock), normalMap: rep(T.rockN), color: 0x7a7266, roughness: 1, side: THREE.BackSide }),
       rockF: new THREE.MeshStandardMaterial({ map: rep(T.rock), normalMap: rep(T.rockN), color: 0x7a7266, roughness: 1 }),
       glass: new THREE.MeshStandardMaterial({ color: 0x1b2328, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.55 }),
       steel: new THREE.MeshStandardMaterial({ color: 0x6d7073, roughness: 0.45, metalness: 0.85 }),
-      rust: new THREE.MeshStandardMaterial({ color: 0x6b4630, roughness: 0.8, metalness: 0.4 }),
+      rust: pbr('rusty_metal_02', { rep: 1 / 1.5, color: 0x8a6a58, metal: 0.5 }),
       dark: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1 }) };
   }
   // ---------------- collision ----------------
@@ -54,6 +56,7 @@ export class Areas {
     if (mesh) { mesh.position.set(lx, y, lz); F.g.add(mesh); it.mesh = mesh; } this.interact.push(it); return it; }
   // ---------------- a timber-frame building with a working door ----------------
   building(F, o) {
+    if (o.style) return archBuilding(this, F, o); // v9 real-reference buildings
     const { w, d, h = 2.7, door = 0, doorW = 1.0, windows = [], name } = o; const g = F.g, M = this.M, t = 0.16, fy = 0.18;
     this.mesh(g, boxG(w + 0.4, 0.5, d + 0.4), M.conc, 0, fy - 0.25, 0); this.mesh(g, boxG(w - 0.05, 0.04, d - 0.05, 2), M.floor, 0, fy + 0.02, 0);
     addFloor(F.x, F.z, F.yaw, w / 2 - 0.05, d / 2 - 0.05, F.y + fy + 0.04);
@@ -81,7 +84,7 @@ export class Areas {
     this.doors.push(D); const [dx, dz] = this.W2(F, door, d / 2 + 0.2);
     this.interact.push({ id: 'door_' + name, pos: V(dx, F.y + 1.2, dz), r: 2.0, avail: () => true, use: () => D.open ? 'CLOSE' : D.locked ? 'UNLOCK' : 'OPEN',
       label: () => D.open ? 'Close the door' : D.locked ? (this.h.has(D.key) ? 'Unlock the ' + name : 'Locked: ' + name + ' (needs the ' + o.keyName + ')') : 'Open the ' + name,
-      press: () => { if (D.locked) { if (!this.h.has(D.key)) { this.h.sound('gateRattle'); this.h.toast('Locked. You need the ' + o.keyName + '.', 2.4); return; } D.locked = false; this.h.sound('magInsert'); this.h.toast(o.name + ' unlocked.', 2); this.h.event('unlock_' + name); } D.open = !D.open; this.h.sound(D.open ? 'doorCreak' : 'drawer'); if (D.open) this.h.event('open_' + name); } });
+      press: () => { if (D.locked) { if (!this.h.has(D.key)) { this.h.sound('gateRattle'); this.h.toast('Locked. You need the ' + o.keyName + '.', 2.4); return; } D.locked = false; this.h.sound('magInsert'); this.h.toast(o.name + ' unlocked.', 2); this.h.event('unlock_' + name); } D.open = !D.open; this.h.sound(D.open ? 'doorCreak' : 'drawer'); this.h.event(D.open ? 'open_' + name : 'close_' + name); } });
     return { fy, D };
   }
   // ---------------- a locked iron gate across a fire road ----------------
@@ -89,7 +92,7 @@ export class Areas {
     const R = TER.roads[roadName]; const n = nearestRoad(poi.x, poi.z); const p = roadAt(n.road || R, n.s); const yaw = Math.atan2(p.tx, p.tz); // local z along the road
     const F = { x: p.x, z: p.z, y: groundY(p.x, p.z), yaw }; F.g = this.frame(F); const w = (n.road ? n.road.w : 4) + 1.4;
     // posts set in concrete either side, the PH gate leaf hinged on the left post
-    for (const sd of [-1, 1]) { this.mesh(F.g, boxG(0.22, 1.6, 0.22), this.M.steel, sd * (w / 2 + 0.11), 0.8 - 0.3, 0); this.mesh(F.g, boxG(0.5, 0.3, 0.5), this.M.conc, sd * (w / 2 + 0.11), -0.1, 0); this.addOBB(F, sd * (w / 2 + 0.11), 0, 0.2, 0.2); }
+    const pm = new THREE.MeshStandardMaterial({ color: 0x5b4a2c, roughness: 0.55, metalness: 0.6 }); for (const sd of [-1, 1]) { this.mesh(F.g, new THREE.CylinderGeometry(0.1, 0.1, 1.9, 14), pm, sd * (w / 2 + 0.11), 0.35, 0); this.mesh(F.g, new THREE.CylinderGeometry(0.115, 0.115, 0.03, 14), pm, sd * (w / 2 + 0.11), 1.31, 0); this.mesh(F.g, new THREE.CylinderGeometry(0.3, 0.34, 0.5, 12), archMats().conc, sd * (w / 2 + 0.11), -0.2, 0); this.addOBB(F, sd * (w / 2 + 0.11), 0, 0.2, 0.2); }
     // USFS steel pipe swing gate (brown enamel, reflector, chain + padlock on the latch post)
     const piv = new THREE.Group(); piv.position.set(-w / 2, 0, 0); F.g.add(piv); const gm = new THREE.MeshStandardMaterial({ color: 0x5b4a2c, roughness: 0.55, metalness: 0.6 });
     const pipe = (r, L) => new THREE.CylinderGeometry(r, r, L, 10); const L = w - 0.1;
@@ -112,7 +115,7 @@ export class Areas {
     preload(['metal_office_desk', 'steel_frame_shelves_01', 'medical_box', 'metal_toolbox', 'ammo_box', 'Lantern_01', 'propane_tank', 'metal_jerrycan', 'wooden_picnic_table', 'stone_fire_pit', 'wooden_crate_01', 'Barrel_01', 'old_military_crate', 'utility_box_01', 'rusted_spade_01', 'wooden_bucket_01', 'hatchet', 'old_tyre', 'portable_searchlight']);
     // ===== Elgo Ranger Station =====
     { const p = P.ranger_station; const n = nearestRoad(p.x, p.z); const fx = (n.road ? (roadAt(n.road, n.s).x - p.x) : 0), fz = (n.road ? (roadAt(n.road, n.s).z - p.z) : 1); const F = { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(fx, fz) }; F.g = this.frame(F); this.station = F;
-      const B = this.building(F, { w: 9, d: 6.5, door: -1.6, windows: { front: [1.6], left: [0], back: [-2, 2], right: [0] }, name: 'ranger station', locked: true, key: 'stationKey', keyName: 'station key' });
+      const B = this.building(F, { w: 9, d: 6.5, door: -1.6, windows: { front: [1.6], left: [0], back: [-2, 2], right: [0] }, name: 'ranger station', style: 'ccc', locked: true, key: 'stationKey', keyName: 'station key' });
       const sgn = this.mesh(F.g, new THREE.PlaneGeometry(2.4, 0.75), new THREE.MeshStandardMaterial({ map: sign([['ELGO RANGER STATION', 40], ['ELGO RANGER DISTRICT', 24], ['USDA FOREST SERVICE', 22]]) }), 0.9, B.fy + 3.05, 3.26); sgn.castShadow = false;
       const fy = F.y + B.fy + 0.04; const pp = (id, lx, lz, ry, o = {}) => { const [x, z] = this.W2(F, lx, lz); return placeProp(this.group, id, x, z, F.yaw + ry, { y: o.y ?? (o.out ? undefined : fy), s: o.s, sink: o.sink }); };
       const obb = (lx, lz, hx, hz) => this.addOBB(F, lx, lz, hx, hz);
@@ -132,7 +135,7 @@ export class Areas {
     await this.mine(P.old_mine);
     // ===== Kettle Ridge repeater outpost =====
     { const p = P.ridge_outpost; const n = nearestRoad(p.x, p.z); const q = n.road ? roadAt(n.road, n.s) : { x: p.x, z: p.z + 1 }; const F = { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(q.x - p.x, q.z - p.z) || 0 }; F.g = this.frame(F); this.outpost = F;
-      const B = this.building(F, { w: 4.6, d: 3.8, door: 0.9, windows: { front: [-1.0], left: [0] }, name: 'repeater hut', locked: false });
+      const B = this.building(F, { w: 4.6, d: 3.8, door: 0.9, windows: { front: [-1.0], left: [0] }, name: 'repeater hut', style: 'cmu', mast: [-5.1, -3.2], locked: false });
       const fy = F.y + B.fy + 0.04; const pp = (id, lx, lz, ry, o = {}) => { const [x, z] = this.W2(F, lx, lz); return placeProp(this.group, id, x, z, F.yaw + ry, { y: o.y ?? (o.out ? undefined : fy), s: o.s }); };
       pp('utility_box_01', -1.6, -1.4, 0).then(m => { if (m) this.addOBB(F, -1.6, -1.4, m.userData.size.x / 2, m.userData.size.z / 2); }); pp('metal_office_desk', 1.0, -1.35, Math.PI).then(m => { if (m) this.addOBB(F, 1.0, -1.35, m.userData.size.x / 2, m.userData.size.z / 2); });
       pp('propane_tank', 3.6, -1.0, 0, { out: true }); { const [x, z] = this.W2(F, 3.6, -1.0); this.addCircle(x, z, 0.5); } pp('portable_searchlight', -3.2, 2.6, 0.6, { out: true });
@@ -156,6 +159,40 @@ export class Areas {
     await this.gate('mine gate', P.mine_gate, 'mine_road', 'mineKey', 'mine gate key from the ranger station');
     await this.dressing();
   }
+  // v9: Calder mine yard after small 1920s Idaho/Montana adit workings: timber ore bin on a trestle with a chute and
+  // gate, a board-and-batten tool shack (boarded up) under rusted corrugated iron, lagging over the portal cap.
+  mineYard(F, fl, portal, W2) { const AM = archMats(), K = new Kit(); const g = F.g; const gl = (lx, lz) => { const [x, z] = this.W2(F, lx, lz); return terrainHeight(x, z) - fl; };
+    const mats = { timber: this.M.timber, plank: AM.oldPlank, iron: pbr('rusty_corrugated_iron', { metal: 0.35 }), rust: AM.rust, dark: AM.black, stone: AM.stone };
+    // lagging boards over the cap and battered posts' sill blocks
+    for (let i = 0; i < 9; i++) K.box('plank', 0.2, 0.05, 1.2, -W2 + 0.2 + i * (2 * W2 - 0.4) / 8, 3.3, portal + 0.45, { rz: (i % 2 ? 0.03 : -0.02) });
+    for (const sd of [-1, 1]) K.box('timber', 0.5, 0.18, 0.5, sd * (W2 - 0.2), 0.09, portal);
+    // ore bin: 4 x 4 post trestle, bin with a sloped floor, chute and a slide gate facing the haul road (+z)
+    { const bx = 4.6, bz = 2.6, hw = 1.25, legH = 2.3, binH = 1.7; const yb = Math.min(gl(bx - hw, bz - hw), gl(bx + hw, bz - hw), gl(bx - hw, bz + hw), gl(bx + hw, bz + hw), 0) - 0.2;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { K.box('timber', 0.24, legH - yb, 0.24, bx + sx * hw, (legH + yb) / 2, bz + sz * hw); K.box('stone', 0.45, 0.25, 0.45, bx + sx * hw, Math.max(yb + 0.1, gl(bx + sx * hw, bz + sz * hw) - 0.05), bz + sz * hw); }
+      for (const sz of [-1, 1]) { K.box('timber', 2 * hw + 0.3, 0.2, 0.2, bx, legH * 0.45, bz + sz * hw); const L = Math.hypot(2 * hw, legH * 0.9); K.box('timber', L, 0.12, 0.1, bx, legH * 0.47, bz + sz * (hw + 0.13), { rz: Math.atan2(legH * 0.9, 2 * hw) * (sz > 0 ? 1 : -1) }); }
+      K.box('timber', 2 * hw + 0.4, 0.24, 2 * hw + 0.4, bx, legH, bz); // bin floor frame
+      for (let y = legH + 0.15; y < legH + binH; y += 0.21) { K.box('plank', 2 * hw + 0.3, 0.2, 0.05, bx, y, bz - hw - 0.12); K.box('plank', 0.05, 0.2, 2 * hw + 0.3, bx - hw - 0.12, y, bz); K.box('plank', 0.05, 0.2, 2 * hw + 0.3, bx + hw + 0.12, y, bz);
+        if (y > legH + 0.6) K.box('plank', 2 * hw + 0.3, 0.2, 0.05, bx, y, bz + hw + 0.12); }
+      for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) K.box('timber', 0.16, binH, 0.16, bx + sx * (hw + 0.18), legH + binH / 2, bz + sz * (hw + 0.18));
+      const chL = 1.4, ca = 0.6; K.box('plank', 0.7, 0.05, chL, bx, legH + 0.15 - Math.sin(ca) * chL / 2, bz + hw + 0.12 + Math.cos(ca) * chL / 2, { rx: ca }); for (const sx of [-1, 1]) K.box('plank', 0.05, 0.3, chL, bx + sx * 0.36, legH + 0.28 - Math.sin(ca) * chL / 2, bz + hw + 0.12 + Math.cos(ca) * chL / 2, { rx: ca });
+      K.box('rust', 0.8, 0.5, 0.03, bx, legH + 0.45, bz + hw + 0.16); K.box('rust', 0.04, 0.9, 0.04, bx + 0.42, legH + 0.75, bz + hw + 0.2); // slide gate + lever
+      K.box('stone', 1.6, 0.35, 1.0, bx, -0.05, bz + hw + 1.2); // spilled ore under the chute
+      this.addOBB(F, bx, bz, hw + 0.25, hw + 0.25); }
+    // tool shack on rock piers, boarded up
+    { const sx0 = -5.6, sz0 = -0.6, hw = 1.25, hd = 1.05, wh = 2.2; const ys = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => gl(sx0 + a * hw, sz0 + b * hd)); const fy = Math.max(...ys, 0) + 0.3, yb = Math.min(...ys, 0) - 0.3;
+      for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]]) K.box('stone', 0.4, fy - yb, 0.4, sx0 + a * (hw - 0.15), (fy + yb) / 2 - 0.05, sz0 + b * (hd - 0.15));
+      K.box('timber', 2 * hw, 0.16, 2 * hd, sx0, fy, sz0);
+      const sl = 0.18, yF = fy + wh + 0.25, yB = yF - Math.tan(sl) * 2 * hd; // shed roof falls to the back
+      for (const [lx, lz, L, ry] of [[0, -hd, 2 * hw, 0], [0, hd, 2 * hw, 0], [-hw, 0, 2 * hd, 1], [hw, 0, 2 * hd, 1]]) { const top = ry ? null : (lz > 0 ? yF : yB);
+        if (!ry) K.box('plank', L, (top - fy), 0.05, sx0 + lx, (top + fy) / 2, sz0 + lz); else { const n = 10; for (let i = 0; i < n; i++) { const z = -hd + (i + 0.5) * 2 * hd / n; const tp = yB + (yF - yB) * (z + hd) / (2 * hd); K.box('plank', 0.05, tp - fy, 2 * hd / n + 0.01, sx0 + lx, (tp + fy) / 2, sz0 + z); } }
+        const nb = Math.round(L / 0.3); for (let i = 1; i < nb; i++) { const u = -L / 2 + i * L / nb; if (!ry) K.box('timber', 0.06, top - fy - 0.05, 0.03, sx0 + u, (top + fy) / 2, sz0 + lz + Math.sign(lz) * 0.035); else { const tp = yB + (yF - yB) * (u + hd) / (2 * hd); K.box('timber', 0.03, tp - fy - 0.05, 0.06, sx0 + lx + Math.sign(lx) * 0.035, (tp + fy) / 2, sz0 + u); } } }
+      // door boarded with two diagonal planks; window opening with a shutter hanging off one hinge
+      K.box('dark', 0.8, 1.9, 0.02, sx0 + 0.4, fy + 0.95, sz0 + hd + 0.04); for (const r of [0.75, -0.75]) K.box('plank', 1.25, 0.14, 0.04, sx0 + 0.4, fy + 0.95, sz0 + hd + 0.08, { rz: r });
+      K.box('dark', 0.02, 0.6, 0.6, sx0 - hw - 0.04, fy + 1.4, sz0); K.box('plank', 0.04, 0.62, 0.3, sx0 - hw - 0.07, fy + 1.15, sz0 + 0.42, { rx: 0.5 });
+      const L = 2 * hd / Math.cos(sl) + 0.6; K.box(['rust', 'rust', 'iron', 'plank', 'rust', 'rust'], 2 * hw + 0.5, 0.03, L, sx0, (yF + yB) / 2 + 0.06, sz0, { rx: -sl, pre: true });
+      K.cyl('dark', 0.07, 0.07, 0, V(sx0 + 0.7, yB - 0.2, sz0 - 0.3), V(sx0 + 0.7, yF + 0.6, sz0 - 0.3), 10); // stovepipe
+      this.addOBB(F, sx0, sz0, hw + 0.05, hd + 0.05); }
+    K.build(g, mats); }
   async mine(p) {
     const h = this.h; const fx = p.face ? p.face[0] : 0, fz = p.face ? p.face[1] : 1; const yaw = Math.atan2(fx, fz); // local +z = out of the hill
     const F = { x: p.x, z: p.z, y: p.y, yaw }; F.g = this.frame(F); this.mineF = F; const fl = p.y;
@@ -192,6 +229,7 @@ export class Areas {
     // Hale's lantern, still burning on a nail at the portal post
     { const lp = new THREE.Group(); lp.position.set(W2 - 0.05, 2.1, portal + 0.25); g.add(lp); const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0xffc070, emissive: 0xff9a40, emissiveIntensity: 1.6, roughness: 0.3 })); lp.add(gl);
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.07, 10), M.rust); cap.position.y = 0.11; lp.add(cap); const pl = new THREE.PointLight(0xffa050, 6, 16, 1.6); pl.position.z = 0.2; lp.add(pl); this.mineLamp = pl; }
+    this.mineYard(F, fl, portal, W2);
     h.addPickups && h.addPickups(this, F, 0, 'mine', { portal });
     { const [x, z] = this.W2(F, 0, portal); this.minePortal = V(x, fl, z); const [ix, iz] = this.W2(F, 0, portal - 12); this.mineInner = V(ix, fl, iz); }
     { const mx = (p.x + this.minePortal.x) / 2, mz = (p.z + this.minePortal.z) / 2; this.zones.push({ id: 'mine', x: mx, z: mz, r: Math.hypot(p.x - mx, p.z - mz) + 18, name: 'Calder Mine, Adit No. 2' }); }
@@ -217,5 +255,9 @@ export class Areas {
     if (this.gates) for (const k in this.gates) { const G = this.gates[k]; const want = G.open ? 1.75 : 0; G.a += (want - G.a) * Math.min(1, dt * 1.2); G.piv.rotation.y = G.a; }
     if (this.repeaterLed) { const on = !this.repeaterOff && (performance.now() % 1400 < 160); this.repeaterLed.visible = on; if (this.mastBeacon) this.mastBeacon.visible = !this.repeaterOff && (performance.now() % 2000 < 1000); }
   }
+  // v9: doors / gates persist between sessions
+  state() { const g = {}; for (const k in this.gates || {}) g[k] = this.gates[k].open ? 1 : 0; return { doors: this.doors.map(D => [D.open ? 1 : 0, D.locked ? 1 : 0]), gates: g }; }
+  load(s) { if (!s) return; (s.doors || []).forEach((v, i) => { const D = this.doors[i]; if (!D) return; D.open = !!v[0]; D.locked = !!v[1]; D.a = D.open ? -1.7 : 0; D.piv.rotation.y = D.a; D.col.on = !D.open; });
+    for (const k in s.gates || {}) { const G = this.gates && this.gates[k]; if (G && s.gates[k]) { G.open = true; G.col.on = false; G.a = 1.75; G.piv.rotation.y = G.a; if (G.lock) G.lock.visible = false; } } }
   zoneAt(x, z) { for (const q of this.zones) if (Math.hypot(x - q.x, z - q.z) < q.r) return q; return null; }
 }

@@ -154,7 +154,7 @@ CB.onNote = (k) => { setTimeout(() => readField(k), 0); const n = CAB_NOTES[k]; 
 function giveRifle(fromRack) { G.has.rifle = true; CB.rifleTaken = true; CB.rifle.visible = false; for (const rd of CB.rackRounds || []) rd.visible = false; rifleVM.ammo = { mag: 4, chamber: 1, reserve: 95, cap: 5 }; $('tRifle').classList.remove('hidden'); audio.play('magPouch', { vol: 0.9 }); audio.play('rifleBolt', { vol: 0.6, delay: 0.5 });
   rifleEquip(); G.toast((PHONE || input.touchOn) ? '7.62 scoped rifle, 100 rounds. RIFLE to equip, AIM for the scope. Shoot it to take its ammo.' : '7.62 scoped rifle, 100 rounds. Press 2, right click for the scope. Hit it and take its brass.', 5);
   if (fromRack) setTimeout(() => thought('Marsh\u2019s rifle. Still oiled. Somebody kept it ready.'), 1400); }
-function rifleEquip() { if (!G.has.rifle) { G.toast('Marsh\u2019s rifle is at the old ranger cabin. Check the site map by the door.'); return; } if (rifleOn) return; setBino(false); vm.setADS(false); aimHeld = false; hoseOff(); vm.equip('none'); rifleOn = true; rifleVM.show(true); }
+function rifleEquip() { if (!G.has.rifle) { G.toast('Marsh\u2019s rifle is at the old ranger cabin. Check the site map by the door.'); return; } if (rifleOn) return; setBino(false); vm.setADS(false); aimHeld = false; hoseOff(); vm.equip('none'); if (vm.mode !== 'none' || !vm.hidden) { vm.clip = null; vm.pendingMode = null; vm.mode = 'none'; vm.hidden = true; vm.ads = false; } /* v9: never leave the pistol drawn under the rifle (equip is ignored while a clip is busy) */ rifleOn = true; rifleVM.show(true); }
 function rifleOff() { if (!rifleOn) return; rifleOn = false; rifleVM.show(false); rifleVM.setADS(false); }
 function ammoPop(n) { const el = $('ammoPop'); el.textContent = `+${n} RIFLE AMMO`; el.classList.add('on'); clearTimeout(G._apT); G._apT = setTimeout(() => el.classList.remove('on'), 1600); audio.play('brassClink', { vol: 0.9 }); }
 // a hit on the creature: rifle rounds come back off it (+8 per hit, +15 when it shrieks and runs)
@@ -726,7 +726,7 @@ const AREAS = new Areas(scene, W, { has: (k) => STY.has(k), sound: (id) => audio
 STY.areas = AREAS; G.areas = AREAS;
 try { await AREAS.build(); } catch (e) { console.warn('[safe] areas', e); }
 if (W.forest) { W.forest.cache.forEach(m => m.clear()); W.forest.c.set(1e9, 1e9); } // re-scatter with the new cuts / pads cleared
-GD.load(STY.s.gadgets); const glove = STY.glovebox(VEH);
+GD.load(STY.s.gadgets); AREAS.load(STY.s.areas); const glove = STY.glovebox(VEH);
 function v8Update(dt, P_, fwd) {
   G.areaInteract = [...AREAS.interact, ...(P.mode === 'ground' ? GD.pickupItems() : []), ...(P.mode === 'ground' ? [glove] : [])];
   if (P_.has('gear')) GD.cycle();

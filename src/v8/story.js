@@ -18,7 +18,7 @@ export const NOTES = {
 };
 export class Story {
   constructor(o) { Object.assign(this, o); this.s = { seen: {}, items: {}, read: {}, night: 0, end: false }; try { Object.assign(this.s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {} this.lastZone = null; this.scanLine = null; this.gloveIt = null; }
-  save() { try { this.s.gadgets = this.gd.state(); localStorage.setItem(KEY, JSON.stringify(this.s)); } catch (e) {} }
+  save() { try { this.s.gadgets = this.gd.state(); if (this.areas && this.areas.state) this.s.areas = this.areas.state(); localStorage.setItem(KEY, JSON.stringify(this.s)); } catch (e) {} }
   has(k) { return !!this.s.items[k]; }
   radio(text, who = 'base', dur) { this.G.radioSay(text, who === 'you' ? { speaker: 'YOU', player: true } : who === 'thought' ? { speaker: 'YOU', player: true, thought: true } : who === 'unknown' ? { speaker: '151.400 \u2014 UNKNOWN' } : who === 'real' ? { speaker: 'KETTLE BASE \u2014 NIGHT DESK' } : {}); }
   // ---- pickups placed by Areas (frame F, floor height fy above F.y) ----
@@ -90,7 +90,7 @@ export class Story {
         sw: (t, dt, sw) => { if (t < 2) { sw.hide(); return; } if (t < 5.5) swPath(sw, In, lip, (t - 2) / 3.5, 'crawl', 1.4, dt, P0.y); else if (t < 7) { sw.speed = 0; sw.animate(dt, 'idle', { lit: 1 }); } else swPath(sw, lip, In, (t - 7) / 2, 'crawl', 4, dt, P0.y); },
         cues: [[1.5, () => this.audio.play('scratch', { vol: 0.8 })], [3, () => this.G.sound && this.G.sound('stinger-2', null, 0.6)], [5.6, () => this.radio('Elgo... Base... come on down.', 'unknown')], [8.5, () => this.radio('Calder pulled the timbers in 1931. It dug back out.', 'thought')]] }); }
     if (id === 'outpost' && A.mastTop) { const F = A.outpost; const w = (lx, lz, dy = 0) => { const [x, z] = A.W2(F, lx, lz); return V(x, groundY(x, z) + dy, z); };
-      const E = w(6, 10, 1.5), base = w(-3.8, -2.2), top = A.mastTop.clone();
+      const E = w(6, 10, 1.5), base = w(-4.6, 1.6), top = A.mastTop.clone();
       C.play({ dur: 7.5, cam: (t) => ({ p: E, look: lerpV(top, base.clone().add(V(0, 1, 0)), ease(Math.min(1, t / 2.2))), fov: 42 }),
         sw: (t, dt, sw) => { if (t < 2.2 || t > 5.9) { sw.hide(); return; } sw.place(base, Math.atan2(E.x - base.x, E.z - base.z)); sw.show(true); sw.speed = 0; sw.animate(dt, 'crawl', { lit: 1 }); },
         cues: [[2.3, (c) => c.strike(7)], [2.4, () => this.G.sound && this.G.sound('stinger-3', null, 0.7)], [4.8, (c) => c.strike(5)], [6.05, (c) => c.strike(6)], [6.6, () => this.radio('Elgo, Kettle Base. You awake up there?', 'unknown')]] }); }

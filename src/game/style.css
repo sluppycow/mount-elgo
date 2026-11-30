@@ -168,3 +168,6 @@ body.driving #tReload, body.driving #tBino, body.driving #tFlare, body.driving #
 #thermalOv.on{display:block}
 #thermalInfo{position:absolute;left:50%;top:calc(50% + 34vmin);transform:translateX(-50%);font:11px ui-monospace,Menlo,monospace;color:#ddd;letter-spacing:.12em}
 body.cine #gadgetbar, body.cine #cross, body.cine #prompt, body.cine #ammo, body.cine #compass, body.cine #tgtMark, body.cine #scanner{display:none !important}
+
+/* v9: on touch screens the kit/notes line sits bottom-centre: lift the gadget bar above it */
+@media (hover: none) and (pointer: coarse) { #gadgetbar { bottom: calc(40px + env(safe-area-inset-bottom)); } }

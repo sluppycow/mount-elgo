@@ -34,7 +34,7 @@ export class RifleVM {
     this.tip = new THREE.Object3D(); this.tip.position.set(0, 0, -0.075); U.light.add(this.tip);
     this.lens = U.light.children.find(o => o.isMesh && o.material && o.material.emissive) || null;
     this.g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
-    this.hip = V(0.16, -0.115, -0.66); this.hipRot = V(-0.04, 0.1, -0.05);
+    this.hip = V(0.145, -0.13, -0.52); this.hipRot = V(-0.03, 0.07, -0.04); // v9: shouldered low-ready (butt in the shoulder pocket, not held out at arm's length)
     this.adsPos = this._real ? V(0, -this._scopeY, -this._eyeZ - 0.075) : V(0, -RIFLE.scopeY, -RIFLE.eyeZ - 0.075);
   }
   placeHands() { // v7: anatomical grip solved against the rifle's signed distance field (grip.js solveRifleGrip)

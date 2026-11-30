@@ -4,6 +4,7 @@
 // rifle), claw gouges and old blood. Outside: a dirt trail with lantern posts, bone totems, clawed snags, an abandoned
 // campsite, a small grove, ground mist, moths and embers. Everything is grounded on height(); full player collision.
 import * as THREE from 'three';
+import { pbr } from '../v9/mats.js';
 import { skinRifle } from './realguns.js';
 import { height } from '../geo.js';
 import { mulberry32 } from '../noise.js';
@@ -101,12 +102,12 @@ export function buildCabinSite(scene, { T: TWR, W, GR, at = { bearing: 315, dist
   const gl = (lx, lz) => { const p = toW(lx, lz); return height(p.x, p.z) - FY; }; // ground height in local y
   const yBot = hMin - FY - 0.45;
   const mats = {
-    siding: mossy(stdMat(sidingMaps(), 0.5, { ns: 1.1 }), { lo: -0.3, hi: 0.55 }), panel: stdMat(panelMaps(), 1 / 1.6, { ns: 0.8, color: 0xb8a898 }),
-    board: stdMat(panelMaps(), 1 / 1.6, { ns: 0.6, color: 0x6a5c50 }), shingle: stdMat(shingleMaps(), 0.5, { rot: Math.PI / 2, ns: 1.3 }),
-    stone: mossy(stdMat(stoneMaps(), 1 / 1.4, { ns: 1.2 }), { lo: -1.2, hi: -0.2 }), hearth: stdMat(stoneMaps('stone2', { seed: 137, n: 46, mortar: [70, 64, 58] }), 1 / 1.1, { ns: 1.3, color: 0xc8bcb0 }),
+    siding: mossy(pbr('weathered_planks', { color: 0xb8a894, ns: 1.1 }), { lo: -0.3, hi: 0.55 }), // v9: photoscanned board-and-batten panel: stdMat(panelMaps(), 1 / 1.6, { ns: 0.8, color: 0xb8a898 }),
+    board: stdMat(panelMaps(), 1 / 1.6, { ns: 0.6, color: 0x6a5c50 }), shingle: pbr('shingles', { rot: Math.PI / 2, ns: 1.3, color: 0x8a7e72 }),
+    stone: mossy(pbr('rustic_stone_wall', { ns: 1.3, color: 0xb0a89e }), { lo: -1.2, hi: -0.2 }), hearth: stdMat(stoneMaps('stone2', { seed: 137, n: 46, mortar: [70, 64, 58] }), 1 / 1.1, { ns: 1.3, color: 0xc8bcb0 }),
     soot: stdMat(stoneMaps('stone2', { seed: 137, n: 46, mortar: [70, 64, 58] }), 1 / 1.1, { ns: 1.3, color: 0x2a2420 }),
-    timber: mossy(stdMat(timberMaps(), 1, { ns: 0.9, color: 0x9a8a7a }), { lo: -0.4, hi: 0.25 }), dark: stdMat(timberMaps(), 1, { ns: 0.9, color: 0x5a4a3c }),
-    floor: photoMat(W, 'brown', 'brownN', 'brownR', 0.55, 0x8a7a68), deck: mossy(photoMat(W, 'planks', 'planksN', 'planksR', 0.6, 0x9a9488), { lo: -0.3, hi: 0.1 }),
+    timber: mossy(pbr('old_planks_02', { ns: 0.9, color: 0xa89888 }), { lo: -0.4, hi: 0.25 }), dark: pbr('old_planks_02', { ns: 0.9, color: 0x5e4e40 }),
+    floor: photoMat(W, 'brown', 'brownN', 'brownR', 0.55, 0x8a7a68), deck: mossy(pbr('old_planks_02', { color: 0xa09a8e }), { lo: -0.3, hi: 0.1 }),
     iron: new THREE.MeshStandardMaterial({ color: 0x1e1c1a, roughness: 0.62, metalness: 0.8 }), tin: LANT.tin, wire: LANT.wire,
   };
   CB.mats = mats; const K = new Kit();
@@ -207,7 +208,7 @@ function buildInterior(CB) {
     const g = x.createRadialGradient(80, 60, 5, 80, 60, 60); g.addColorStop(0, 'rgba(70,50,20,0.55)'); g.addColorStop(1, 'rgba(70,50,20,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }), roughness: 1 });
   mats.can = new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.45, metalness: 0.8 }); mats.label = new THREE.MeshStandardMaterial({ color: 0x7a2a1a, roughness: 0.8 });
   mats.jar = new THREE.MeshStandardMaterial({ color: 0x6a7a5a, roughness: 0.15, transparent: true, opacity: 0.55, depthWrite: false });
-  mats.ammo = new THREE.MeshStandardMaterial({ map: canvasT(128, 64, (x, w, h) => { x.fillStyle = '#a8321e'; x.fillRect(0, 0, w, h); x.fillStyle = '#e8dcc0'; x.fillRect(0, 18, w, 26); x.fillStyle = '#1a1a1a'; x.font = 'bold 18px Arial'; x.fillText('.308 WIN', 18, 38); x.font = '9px Arial'; x.fillText('20 CENTERFIRE CARTRIDGES', 8, 58); }), roughness: 0.8 });
+  mats.ammo = new THREE.MeshStandardMaterial({ map: canvasT(128, 64, (x, w, h) => { x.fillStyle = '#a8321e'; x.fillRect(0, 0, w, h); x.fillStyle = '#e8dcc0'; x.fillRect(0, 18, w, 26); x.fillStyle = '#1a1a1a'; x.font = 'bold 18px Arial'; x.fillText('7.62 NATO', 10, 38); x.font = '9px Arial'; x.fillText('20 CENTERFIRE CARTRIDGES', 8, 58); }), roughness: 0.8 });
   mats.crate = new THREE.MeshStandardMaterial({ map: canvasT(256, 256, (x, w, h) => { x.fillStyle = '#7a6a4c'; x.fillRect(0, 0, w, h); for (let i = 0; i < 5; i++) { x.fillStyle = `rgba(0,0,0,${0.15 + r() * 0.1})`; x.fillRect(0, i * 51, w, 2); }
     for (let i = 0; i < 1600; i++) { x.fillStyle = `rgba(40,30,20,${r() * 0.2})`; x.fillRect(r() * w, r() * h, 6 + r() * 20, 1); } x.fillStyle = 'rgba(25,30,25,0.8)'; x.font = 'bold 36px Courier New'; x.fillText('U.S.F.S.', 40, 120); x.font = 'bold 20px Courier New'; x.fillText('FIRE TOOLS', 62, 152); }), roughness: 0.95 });
   mats.ash = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 1 }); mats.char = new THREE.MeshStandardMaterial({ color: 0x141110, roughness: 0.95, emissive: 0xff4a10, emissiveIntensity: 0, emissiveMap: canvasT(256, 256, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.lineCap = 'round'; for (let i = 0; i < 70; i++) { x.strokeStyle = `rgba(255,${70 + r() * 90 | 0},10,${0.4 + r() * 0.6})`; x.lineWidth = 0.8 + r() * 1.6; x.beginPath(); let px = r() * w, py = r() * h; x.moveTo(px, py); for (let k = 0; k < 4; k++) { px += (r() - 0.5) * 30; py += (r() - 0.5) * 12; x.lineTo(px, py); } x.stroke(); } for (let i = 0; i < 300; i++) { x.fillStyle = `rgba(255,${120 + r() * 80 | 0},30,${r() * 0.8})`; x.fillRect(r() * w, r() * h, 1.5, 1.5); } }) });

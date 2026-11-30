@@ -40,12 +40,38 @@ All third-party assets below are **CC0 1.0 (public domain)**. Credit is given an
 - Wooden Crate 01 (`wooden_crate_01`) by James Ray Cock - https://polyhaven.com/a/wooden_crate_01
 - Wooden Picnic Table (`wooden_picnic_table`) by Ulan Cabanilla - https://polyhaven.com/a/wooden_picnic_table
 
+## v9 building materials (Poly Haven, CC0) - resized to 512 px
+- Wood Trunk Wall (`wood_trunk_wall`) by Amal Kumar - https://polyhaven.com/a/wood_trunk_wall
+- Weathered Plank Siding (`weathered_plank_siding`) by Dimitrios Savva - https://polyhaven.com/a/weathered_plank_siding
+- Rustic Stone Wall (`rustic_stone_wall`) by Dimitrios Savva - https://polyhaven.com/a/rustic_stone_wall
+- Weathered Planks (`weathered_planks`) by Dario Barresi, Dimitrios Savva - https://polyhaven.com/a/weathered_planks (also the source photo for the cedar-shake sheet)
+- Rusty Corrugated Iron (`rusty_corrugated_iron`) by Charlotte Baglioni - https://polyhaven.com/a/rusty_corrugated_iron
+- Corrugated Iron 02 (`corrugated_iron_02`) by Jenelle van Heerden, Sergej Majboroda - https://polyhaven.com/a/corrugated_iron_02
+- Concrete Block Wall (`concrete_block_wall`) by Charlotte Baglioni - https://polyhaven.com/a/concrete_block_wall
+- Old Planks 02 (`old_planks_02`) by Rob Tuytel - https://polyhaven.com/a/old_planks_02
+- Rusty Metal 02 (`rusty_metal_02`) by Rob Tuytel - https://polyhaven.com/a/rusty_metal_02
+- Plank Flooring 02 (`plank_flooring_02`) by Dario Barresi, Dimitrios Savva - https://polyhaven.com/a/plank_flooring_02
+
+## v9 ground (MyChief ground pack, CC0 scans graded by MyChief)
+- Meadow grass: ambientCG Grass004 - https://ambientcg.com/view?id=Grass004
+- Dry grass: Poly Haven Withered Grass (Charlotte Baglioni) - https://polyhaven.com/a/withered_grass
+- Wet mud: Poly Haven Brown Mud (Rob Tuytel) - https://polyhaven.com/a/brown_mud
+- Cracked mud: Poly Haven Dry Ground 01 (Rob Tuytel) - https://polyhaven.com/a/dry_ground_01
+- Forest floor: Poly Haven Forest Leaves 04 (Rob Tuytel) - https://polyhaven.com/a/forest_leaves_04
+- Ground splat + mud wetness maps: MyChief (original work for Mount Elgo).
+
+## v9 real-world references (proportions and details, no assets copied)
+- Lookout: USFS L-4 lookout house, 1931/1933-35 pattern (Clyde Fickes, Region 1): pyramidal hip roof with sawn cedar shingles, drop siding below the window band, top-hinged shutters propped open on struts, ~3 ft catwalk with 36 in. handrail, Osborne firefinder on a central stand; on a battered timber tower. Sources: firelookouts.com 'Lookout Show n Tell #2 - Standard Lookout Designs'; High Rock Lookout HPMP (Gifford Pinchot NF); Montana/Idaho L-4 Fire Lookouts NRHP MPD (mhs.mt.gov); nhlr.org definitions. (The game cab stays 5 x 5 m, ~16 ft, instead of 14 ft so the existing gameplay layout is unchanged.)
+- Ranger station: 1930s CCC / USFS Region 6 rustic guard and ranger stations (e.g. Wolf Creek and Fish Lake guard stations, OR): river-rock foundation and chimney, lap siding with cream trim, 6-over-6 double-hung sash, Forest Service green four-panel door, 7:12 shake roof with exposed rafter tails and purlin ends.
+- Calder mine: small 1920s Idaho/Montana adit workings: three-piece timber portal sets with lagging, timber ore bin on a trestle with chute and slide gate, board-and-batten tool shack under corrugated iron.
+- Kettle Ridge repeater: 1970s-80s mountaintop CMU communications shelter on a slab, steel door, low-slope corrugated roof, wall louvre, meter base and an ice bridge to a guyed lattice tower.
+
 ## Environment
 - Skies / HDR environment: Poly Haven CC0 HDRIs (supplied in the MyChief map pack).
 - Ground, rock, bark and plank textures: Poly Haven / ambientCG CC0 texture sets (supplied in the MyChief map pack).
 - Terrain heightmap, road routes and sounds: MyChief map + sound pack (original work, free to use in the game; see mychief/mychief-sounds-README.md).
 
 ## Built for this game
-- Ranger station, Calder mine adit, repeater hut + lattice mast, USFS pipe gates, gadgets (thermal monocular, flare gun, trail cameras, motion sensors, scanner, headlamp): procedural geometry in three.js.
+- Ranger station, Calder mine adit + yard, repeater hut + lattice mast, lookout shutters/guys, USFS pipe gates, gadgets (thermal monocular, flare gun, trail cameras, motion sensors, scanner, headlamp): procedural geometry in three.js.
 - Truck cab interior, driver body, hands: procedural/Blender, made for Mount Elgo.
 - Radio squelch, static and beeps: synthesized at runtime (Web Audio). No voice acting or text-to-speech is used.
