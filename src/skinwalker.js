@@ -400,7 +400,7 @@ export class Skinwalker {
   sfx(id, vol = 1, o = {}) { this.hooks.sound && this.hooks.sound(id, this.model.position.clone().add(V(0, 1.6, 0)), vol, o); }
   // procedural creature foley (game/sfx.js), only when it is out and within earshot
   syn(name, maxD, ...args) { if (!this.hooks.synth || !this.model.visible || this.dist > maxD) return; this.hooks.synth(name, this.model.position.clone().add(V(0, 0.9, 0)), ...args); }
-  place(p, heading) { this.pos.copy(p); this.heading = heading ?? this.heading; this.pos.y = height(p.x, p.z); this.model.position.copy(this.pos); this.model.rotation.y = this.heading; }
+  place(p, heading) { this.pos.copy(p); this.heading = heading ?? this.heading; this.pos.y = this.ground ? this.ground(p.x, p.z, p.y) : height(p.x, p.z); this.model.position.copy(this.pos); this.model.rotation.y = this.heading; }
   show(on) { this.model.visible = on; }
   setState(s) { this.state = s; this.stateT = 0; this.hooks.state && this.hooks.state(s); }
   hide() { this.setState('off'); this.show(false); }
@@ -502,7 +502,7 @@ export class Skinwalker {
       if (L3 < f.r + 2.5 && (this.hissT ?? 0) <= 0) { this.hissT = 6; this.hooks.hiss && this.hooks.hiss(this.pos.clone()); if (this.state === 'charge' && P && Math.hypot(P.x - f.p.x, P.z - f.p.z) < f.r) { this.setState('stalk'); this.stalkFor = 5; } }
       if (L3 < f.r) { const k = f.r / Math.max(L3, 0.01); this.pos.x = f.p.x + dx * k; this.pos.z = f.p.z + dz * k; if (this.state === 'peek') this.setState('prowl'); } }
     this.hissT = (this.hissT ?? 0) - dt;
-    if (ctx.avoid && this.state !== 'charge') ctx.avoid(this.pos); const fy = ctx.floorAt ? ctx.floorAt(this.pos.x, this.pos.z) : null; this.pos.y = fy ?? height(this.pos.x, this.pos.z); this.model.position.copy(this.pos);
+    if (ctx.avoid && this.state !== 'charge') ctx.avoid(this.pos); const fy = ctx.floorAt ? ctx.floorAt(this.pos.x, this.pos.z) : null; this.pos.y = fy ?? (this.ground ? this.ground(this.pos.x, this.pos.z, this.pos.y) : height(this.pos.x, this.pos.z)); this.model.position.copy(this.pos);
     let dh = this.heading - this.model.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); this.model.rotation.y += dh * Math.min(1, dt * (target === 'crawl' ? 5 : 10));
     // head tracks the player (relative to the body), within the neck's reach
     if (P) { let ly = Math.atan2(toP.x, toP.z) - this.model.rotation.y; ly = Math.atan2(Math.sin(ly), Math.cos(ly)); this.lookGoal = Math.max(-1, Math.min(1, ly)); } else this.lookGoal = 0;

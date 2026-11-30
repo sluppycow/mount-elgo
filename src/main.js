@@ -21,6 +21,13 @@ import { RifleVM } from './game/riflevm.js';
 import { Horror } from './game/horror.js';
 import { drawSiteMap, mountSiteMap } from './game/sitemap.js';
 import { FieldKit, FIELD_NOTES, FLARE_R } from './game/features.js';
+import { Vehicle, DriverRig, TRUCK } from './game/vehicle.js';
+import { loadRealGuns } from './game/realguns.js';
+import { groundY, TER, nearestRoad } from './terrain.js';
+import { Areas } from './v8/areas.js';
+import { Gadgets } from './v8/gadgets.js';
+import { Story } from './v8/story.js';
+import { Cine } from './v8/cine.js';
 
 const $ = (id) => document.getElementById(id);
 const safe = (f) => { try { const r = f(); if (r && r.catch) r.catch(e => console.log('[safe]', e)); } catch (e) { console.log('[safe]', e && e.message); } };
@@ -57,7 +64,10 @@ const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, 0.05
 const audio = new AudioSys(); await audio.init();
 status('Waking up the hands...');
 await loadHandAsset('./assets/models/hand_r.glb');
+status('Loading weapons...'); await loadRealGuns();
 const vm = new ViewModel(audio);
+status('Parking the truck...');
+const VEH = await new Vehicle(scene, audio).load();
 const torchW = new THREE.SpotLight(0xfff1dc, 0, 45, 0.36, 0.55, 1.4); torchW.castShadow = false; scene.add(torchW); scene.add(torchW.target);
 { const sp = W.setPreset; W.setPreset = (n) => { sp(n); G_baseExp.v = renderer.toneMappingExposure; }; }
 function hideVM() { vm.mode = 'none'; vm.hidden = true; vm.clip = null; vm.torch.visible = false; vm.torchOn = false; vm.torchAnim = null; vm.pendingMode = null; vm.ads = false; }
@@ -71,6 +81,11 @@ const G = window.G = {
   cabCenter: V(0, F + 1.6, 0), doorPos: V(0, F + 1.1, H), halePos: W.hale ? W.hale.position.clone() : V(HALE.x, height(HALE.x, HALE.z), HALE.z),
   has: { bino: false, torch: false, gun: true, key: false, hose: false }, logs: [], notesRead: new Set(),
 };
+G.vehicle = VEH;
+// v8 collision: streamed tree trunks + area buildings for the player; the same plus the tower, props and cabins for the truck
+G.blockedAt = (x, z) => !!(W.forest && W.forest.hit(x, z, 0.28)) || !!(G.areas && G.areas.blocked(x, z, 0.3));
+G.solids = (x, z) => { const out = W.forest ? W.forest.solids(x, z, 8) : []; for (const o of GR.obstacles) if (Math.hypot(o.x - x, o.z - z) < 12) out.push(o);
+  if (Math.hypot(x, z) < 20) out.push({ x0: -5.3, z0: -5.3, x1: 5.3, z1: 5.3 }); out.push({ fn: (a, b) => CB.zone(a, b) !== null || !!(G.areas && G.areas.blocked(a, b, 0)) }); return out; };
 const P = { x: -0.4, z: 0.6, y: TOWER.floor, mode: 'cab', s: 0, stairDir: 1, yaw: 0, pitch: 0, bob: 0, stepT: 0 };
 let bino = false, binoHold = false, aimHeld = false, scareT = 0, floodHeld = false;
 G.log = (s) => { G.logs.push(s); if (G.logs.length > 200) G.logs.shift(); };
@@ -132,12 +147,12 @@ const floodPos = (() => { T.group.updateMatrixWorld(true); return T.flood.spot.g
 CB.onDoor = (open, pos) => { audio.play('doorCreak', { pos, vol: 0.9, ref: 3 }); G.sound(open ? 'door-open' : 'door-close', pos, 0.9, { ref: 4 }); };
 CB.onTakeRifle = () => giveRifle(true);
 const CAB_NOTES = {
-  ranger: { title: 'Note on the table', author: 'D. Marsh, Fire Lookout, Oct. 1986', text: 'If you are reading this, you came down the lantern trail at night like a fool, same as me. The .308 on the rack is mine. Five in the magazine, ninety-five more in the boxes. Take all of it. It does not die from it, but it hates it. Every time I hit it, it ran, and I found brass it had carried back to the porch. Do not leave the door open. It knows the windows. It knows my name. It will learn yours.' },
+  ranger: { title: 'Note on the table', author: 'D. Marsh, Fire Lookout, Oct. 1986', text: 'If you are reading this, you came down the lantern trail at night like a fool, same as me. The 7.62 rifle on the rack is mine. Five in the magazine, ninety-five more in the boxes. Take all of it. It does not die from it, but it hates it. Every time I hit it, it ran, and I found brass it had carried back to the porch. Do not leave the door open. It knows the windows. It knows my name. It will learn yours.' },
   camp: { title: 'Note on the stump', author: 'unsigned, in pencil', text: 'Day 3. Lanterns keep going out on their own. Something walked around the tent all night on two legs, then four. It whistled like my brother. My brother is in Spokane. Going up to the ranger cabin at first light. If the lanterns are out, do NOT follow the trail.' },
 };
 CB.onNote = (k) => { setTimeout(() => readField(k), 0); const n = CAB_NOTES[k]; $('noteText').innerHTML = `<h3>${esc(n.title)}</h3><p class="small">${esc(n.author)}</p><p>${esc(n.text)}</p>`; show('note'); G.noteOpen = true; input.setEnabled(false); audio.play('paper', { vol: 0.6 }); };
 function giveRifle(fromRack) { G.has.rifle = true; CB.rifleTaken = true; CB.rifle.visible = false; for (const rd of CB.rackRounds || []) rd.visible = false; rifleVM.ammo = { mag: 4, chamber: 1, reserve: 95, cap: 5 }; $('tRifle').classList.remove('hidden'); audio.play('magPouch', { vol: 0.9 }); audio.play('rifleBolt', { vol: 0.6, delay: 0.5 });
-  rifleEquip(); G.toast((PHONE || input.touchOn) ? '.308 rifle, 100 rounds. RIFLE to equip, AIM for the scope. Shoot it to take its ammo.' : '.308 rifle, 100 rounds. Press 2, right click for the scope. Hit it and take its brass.', 5);
+  rifleEquip(); G.toast((PHONE || input.touchOn) ? '7.62 scoped rifle, 100 rounds. RIFLE to equip, AIM for the scope. Shoot it to take its ammo.' : '7.62 scoped rifle, 100 rounds. Press 2, right click for the scope. Hit it and take its brass.', 5);
   if (fromRack) setTimeout(() => thought('Marsh\u2019s rifle. Still oiled. Somebody kept it ready.'), 1400); }
 function rifleEquip() { if (!G.has.rifle) { G.toast('Marsh\u2019s rifle is at the old ranger cabin. Check the site map by the door.'); return; } if (rifleOn) return; setBino(false); vm.setADS(false); aimHeld = false; hoseOff(); vm.equip('none'); rifleOn = true; rifleVM.show(true); }
 function rifleOff() { if (!rifleOn) return; rifleOn = false; rifleVM.show(false); rifleVM.setADS(false); }
@@ -153,7 +168,7 @@ function shootRifle() {
   if (sh && (!hit || sh.distance < hit.distance + 0.5)) { hitSW(2, sh.point); return; }
   if (!hit) return; if (hit.object === T.target || hit.object === T.hitProxy) { G.toast('TARGET HIT!', 1.5); T.onTargetHit && T.onTargetHit(hit.point); audio.play('gateRattle', { vol: 0.8 }); return; }
   director.shotAt(hit.object); const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : V(0, 1, 0);
-  HZ.impact(hit.point, n, hit.object === W.terrain ? 'dirt' : /iron|can|wire/.test(hit.object.name) ? 'spark' : 'wood'); audio.play('bulletHit', { pos: hit.point, vol: 0.8, ref: 6 });
+  HZ.impact(hit.point, n, hit.object.userData.terrain ? 'dirt' : /iron|can|wire/.test(hit.object.name) ? 'spark' : 'wood'); audio.play('bulletHit', { pos: hit.point, vol: 0.8, ref: 6 });
 }
 // the creature reaches a player inside the cabin only through the door
 function swRoute(pos) { if (!P.indoor) return null; const inside = CB.indoors(pos.x, pos.z) || CB.zone(pos.x, pos.z) === 'door';
@@ -282,12 +297,12 @@ vm.onEvent = (n) => {
 const ray = new THREE.Raycaster();
 function shoot() {
   ray.setFromCamera(new THREE.Vector2(0, 0), camera); ray.far = 1500;
-  const th = ray.intersectObjects([T.target, T.hitProxy], false)[0]; const list = [...director.targets(), W.terrain]; let hit = ray.intersectObjects(list, false)[0]; if (th && (!hit || hit.object === W.terrain || th.distance < hit.distance)) hit = th;
+  const th = ray.intersectObjects([T.target, T.hitProxy], false)[0]; const list = [...director.targets(), ...(W.terrain.isGroup ? W.terrain.children : [W.terrain])]; let hit = ray.intersectObjects(list, false)[0]; if (th && (!hit || hit.object.userData.terrain || th.distance < hit.distance)) hit = th;
   const sh = SW.model.visible && SW.state !== 'bolt' ? ray.intersectObjects(SW.meshes, false)[0] : null; if (sh && (!hit || sh.distance < hit.distance + 0.5)) { hitSW(1, sh.point); return; }
   { const ch = ray.intersectObjects([CB.group], true).find(h => !h.object.isSprite); if (ch && (!hit || ch.distance < hit.distance)) { HZ.impact(ch.point, ch.face ? ch.face.normal.clone().transformDirection(ch.object.matrixWorld) : V(0, 1, 0), 'wood'); audio.play('bulletHit', { pos: ch.point, vol: 0.7 }); return; } }
   if (!hit) return; if (hit.object === T.target || hit.object === T.hitProxy) { if (tut) tut.flags.hit = true; if (tut && tut.step && tut.step.id === 's8' && !tut.cutStarted) { tut.cutStarted = true; setTimeout(() => startCutscene(() => { if (tut) tut.flags.cutDone = true; }), 650); } G.toast('TARGET HIT!', 1.5); T.onTargetHit && T.onTargetHit(hit.point); audio.play('gateRattle', { vol: 0.8 }); audio.play('bulletHit', { vol: 0.9 }); return; }
   else if (director.shotAt(hit.object)) {}
-  if (hit.object === W.terrain) HZ.impact(hit.point, hit.face ? hit.face.normal.clone() : V(0, 1, 0), 'dirt');
+  if (hit.object.userData.terrain) HZ.impact(hit.point, hit.face ? hit.face.normal.clone() : V(0, 1, 0), 'dirt');
   // the shot echoes down the valley
   audio.play('far-branch-snap-2', { pos: hit.point, vol: 0.2, ref: 30, delay: Math.min(1.5, hit.distance / 340) });
 }
@@ -316,16 +331,17 @@ function walkable(x, z) {
   return false;
 }
 const ST = T.stairs;
-const gyH = (x, z) => height(x, z) + (Math.hypot(x, z) < 15 ? 0.07 : 0);
+const gyH = (x, z) => (TER.ready ? groundY(x, z, (P.y || 0) + 0.6) : height(x, z)) + (Math.hypot(x, z) < 15 ? 0.07 : 0);
 function stairAt(s) { s = Math.max(0, Math.min(ST.L, s)); let i = 1; while (i < ST.cum.length - 1 && ST.cum[i] < s) i++; const a = ST.pts[i - 1], b = ST.pts[i]; const f = (s - ST.cum[i - 1]) / Math.max(1e-6, ST.cum[i] - ST.cum[i - 1]); return { p: a.clone().lerp(b, f), d: b.clone().sub(a).setY(0).normalize() }; }
 function groundOK(x, z) {
-  if (Math.hypot(x, z) > 175) return false; for (const o of GR.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + 0.28) return false;
+  if (Math.abs(x) > 4080 || Math.abs(z) > 4080) return false; if (VEH.contains(x, z, 0.32)) return false; if (G.blockedAt && G.blockedAt(x, z)) return false; for (const o of GR.obstacles) if (Math.hypot(x - o.x, z - o.z) < o.r + 0.28) return false;
   const r = GR.stairRect; if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return false;
   if (nearFire && !nearFire.out && Math.hypot(x - nearFire.pos.x, z - nearFire.pos.z) < nearFire.R * (0.3 + 0.55 * nearFire.hp)) { if (hatchMsgT <= 0) { G.toast('Too hot to get closer. Use the hose.'); hatchMsgT = 3; } return false; }
   return true;
 }
 function onReachGround() { if (!G.groundOnce) { G.groundOnce = true; G.toast('On the ground. Stay on the trail markers.', 3); } SW.cool = Math.min(SW.cool, G.state === 'play' ? 5 + Math.random() * 5 : 99); }
 function movePlayer(dt, inp) {
+  if (P.mode === 'truck') return 0;
   const run = inp.sprint, gnd = P.mode === 'ground'; const sp = run ? (gnd ? 3.4 : 2.6) : (gnd ? 1.75 : 1.55);
   const mx = inp.move.x, mz = inp.move.z; const Lm = Math.hypot(mx, mz); if (Lm < 0.05) return 0;
   const s = Math.sin(P.yaw), c = Math.cos(P.yaw); const dx = (mx * c + mz * s) * sp * dt, dz = (-mx * s + mz * c) * sp * dt;
@@ -436,13 +452,14 @@ function resetShift(keepKey) {
   P.mode = 'cab'; P.y = F; P.s = 0; P.indoor = false; P.onWood = false; rifleOff(); CB.door.open = false; CB.door.target = 0; show('mapView', false); G.mapOpen = false;
 }
 function startNight(n, fromTutorial = false) {
+  try { STY && STY.nightStart(n); } catch (e) { console.warn('[safe] story', e); }
   G.night = n; G.state = 'play'; G.clockMin = SHIFT_START; G.clockHour = 21; G.nightT = 0; localStorage.setItem('elgo.night', String(n));
   director.startNight(Math.min(n, 5)); if (!fromTutorial) fires.clear(); FK.resetShift(); FK.bat = 1; if (CB.setBolt && CB.bolted) CB.setBolt(false);
   resetShift(fromTutorial); const D = G.shift = shiftDef(n); sched = D.sched.map(e => ({ ...e, done: false })); GR.setNight(n); W.setPreset('night'); nightMood(n);
   shiftStats = { fires: 0, outages: 0, scares: 0, reported: fires.reported };
   G.toast(D.title, 4); setObjective('', ''); $('objective').innerHTML = `<span class="small">Watch the ridges until 2:00 AM. Report smoke on the radio. Keep the lights on.</span>`;
   setTimeout(() => { if (G.state === 'play' && !G.objTitle) $('objective').innerHTML = ''; }, 16000);
-  clearTimeout(G._rifleHintT); G._rifleHintT = setTimeout(() => { if (G.state === 'play' && !G.has.rifle && G.night === n) G.radioSay(n === 1 ? 'Elgo, Base. One more thing. My old .308 is still on the rack at the ranger cabin, northwest down the lantern trail. It\u2019s marked on the site map by your door. Hope you never need it.' : 'Elgo, Base. Something\u2019s been seen near the summit. The .308 is at the ranger cabin. Site map by your door. Go get it.', { dur: 7 }); }, n === 1 ? 50000 : 26000);
+  clearTimeout(G._rifleHintT); G._rifleHintT = setTimeout(() => { if (G.state === 'play' && !G.has.rifle && G.night === n) G.radioSay(n === 1 ? 'Elgo, Base. One more thing. My old 7.62 rifle is still on the rack at the ranger cabin, northwest down the lantern trail. It\u2019s marked on the site map by your door. Hope you never need it.' : 'Elgo, Base. Something\u2019s been seen near the summit. The 7.62 rifle is at the ranger cabin. Site map by your door. Go get it.', { dur: 7 }); }, n === 1 ? 50000 : 26000);
 }
 function runEvent(e) {
   if (e.type === 'checkin') { if (G.power && !G.radioDead) { G.radioSay(e.text); G.pendingCheckin = true; } }
@@ -649,6 +666,81 @@ function syncTorch() {
   torchW.position.copy(p); torchW.target.position.copy(p).addScaledVector(d, 6); torchW.target.updateMatrixWorld();
 }
 
+
+// ---------------- v8: the USFS pickup - get in, drive, park; it stays exactly where you leave it ----------------
+let rig = null, truckSaveT = 0;
+function synthEngine(kind) { const c = audio.ctx; if (!c) return; const t = c.currentTime; const out = c.createGain(); out.connect(audio.bus('sfx'));
+  if (kind === 'start') { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(28, t); o.frequency.linearRampToValueAtTime(34, t + 0.6); o.frequency.exponentialRampToValueAtTime(70, t + 1.05); o.frequency.exponentialRampToValueAtTime(38, t + 1.8);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; o.connect(f); f.connect(out); out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(0.28, t + 0.05); for (let k = 0; k < 6; k++) out.gain.setTargetAtTime(k % 2 ? 0.12 : 0.3, t + k * 0.1, 0.02); out.gain.setTargetAtTime(0.18, t + 0.9, 0.1); out.gain.setTargetAtTime(0.0001, t + 1.7, 0.3); o.start(t); o.stop(t + 3); }
+  if (kind === 'horn') { for (const fq of [392, 494]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = fq; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.8; o.connect(f); f.connect(out); o.start(t); o.stop(t + 0.6); } out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(0.16, t + 0.03); out.gain.setTargetAtTime(0.0001, t + 0.5, 0.04); }
+}
+const truckIt = { id: 'truck', r: 2.6, get pos() { return VEH.doorPoint().add(V(0, 1.1, 0)); }, avail: () => P.mode === 'ground', label: () => 'Get in the truck', use: () => 'DRIVE', press: () => enterTruck() };
+function enterTruck() {
+  hoseOff(); rifleOff(); setBino(false); hideVM(); aimHeld = false; audio.play('truck-door-open', { vol: 0.9 }); P.mode = 'truck'; P.yaw = 0; P.pitch = -0.1; prevYaw = 0;
+  VEH.setInside(true); VEH.interior.add(camera); camera.position.copy(TRUCK.eye); if (!rig) rig = new DriverRig(vm, VEH, camera); rig.show(true); introShadows(true);
+  setTimeout(() => { if (P.mode !== 'truck') return; audio.play('truck-door-close', { vol: 0.9 }); }, 700);
+  setTimeout(() => { if (P.mode !== 'truck') return; VEH.engine = true; VEH.lights = true; synthEngine('start'); audio.loop('truckIdle', 'truck-idle-loop', 0.7, 'sfx', 1.2); audio.loop('truck', 'truck-drive-loop', 0.0001, 'sfx', 0.5); }, 1300);
+  document.body.classList.add('driving'); for (const [id, t] of [['tFire', 'HORN'], ['tAim', 'BRAKE'], ['tTorch', 'LIGHTS'], ['tUse', 'EXIT']]) { const el = $(id); if (el) { el.dataset.l0 = el.dataset.l0 || el.textContent; el.textContent = t; } } G.toast(PHONE || input.touchOn ? 'Stick: gas / brake / steer \u00b7 BRAKE: handbrake \u00b7 LIGHTS \u00b7 EXIT' : 'W/S gas and brake (hold S to reverse) \u00b7 A/D steer \u00b7 Space handbrake \u00b7 L lights \u00b7 H horn \u00b7 E get out', 5);
+}
+function exitTruck() {
+  if (Math.abs(VEH.v) > 1.2) { if (hatchMsgT <= 0) { G.toast('Stop the truck first.', 2); hatchMsgT = 2; } return; }
+  VEH.v = 0; VEH.engine = false; audio.stopLoop('truckIdle', 0.4); audio.stopLoop('truck', 0.3); audio.play('truck-engine-off', { vol: 0.8 }); setTimeout(() => audio.play('truck-door-open', { vol: 0.9 }), 500);
+  // step out of the driver door; if something is in the way try the passenger side, then the tailgate
+  const opts = [[-1.75, -0.5], [1.75, -0.5], [0, 3.6], [0, -3.8]]; let p = null; for (const [lx, lz] of opts) { const [x, z] = VEH.toWorldXZ(lx, lz); if (groundOK(x, z) && !CB.blocked(x, z)) { p = [x, z]; break; } }
+  if (!p) { G.toast('No room to open the door here.', 2); return; }
+  scene.add(camera); VEH.setInside(false); if (rig) rig.show(false); introShadows(false); document.body.classList.remove('driving'); for (const id of ['tFire', 'tAim', 'tTorch', 'tUse']) { const el = $(id); if (el && el.dataset.l0) el.textContent = el.dataset.l0; }
+  P.mode = 'ground'; P.x = p[0]; P.z = p[1]; P.y = groundY(P.x, P.z); P.yaw = VEH.yaw + Math.PI / 2; P.pitch = -0.05; prevYaw = P.yaw; VEH.save(); onReachGround();
+  setTimeout(() => audio.play('truck-door-close', { vol: 0.9 }), 1100);
+}
+function truckInput(P_, Hh) {
+  if (P_.has('useDown')) exitTruck(); if (P_.has('horn') || (P_.has('fire') && (PHONE || input.touchOn))) synthEngine('horn'); if (P_.has('lights') || P_.has('torchBtn')) { VEH.lights = !VEH.lights; audio.play('slideRelease', { vol: 0.25 }); }
+  for (const k of ['useDown', 'fire', 'gun', 'rifle', 'weapon2', 'hose', 'torch', 'torchBtn', 'torchToggle', 'flare', 'reload', 'bino', 'aimDown']) P_.delete(k); aimHeld = false;
+}
+function truckCam(dt, inp) {
+  const mz = inp.move.z, mx = inp.move.x; const brakeIn = Math.max(0, mz), gas = Math.max(0, -mz);
+  if (VEH.v < 0.6 && brakeIn > 0.3 && !VEH._rev && VEH.v > -0.1) VEH._rev = true; if (gas > 0.1) VEH._rev = false;
+  const ctl = VEH._rev ? { throttle: brakeIn, brake: gas, reverse: true, steer: -mx, handbrake: inp.held.has('hbrake') || inp.held.has('aim') } : { throttle: gas, brake: brakeIn, reverse: false, steer: -mx, handbrake: inp.held.has('hbrake') || inp.held.has('aim') };
+  VEH.drive(dt, ctl, G.solids ? G.solids(VEH.x, VEH.z) : []);
+  if (VEH.bump) { audio.play('far-branch-snap-1', { vol: Math.min(1, VEH.bump / 8), ref: 3 }); G.toast('Thud.', 1); VEH.bump = 0; }
+  P.yaw = THREE.MathUtils.clamp(P.yaw, -1.7, 1.7); P.pitch = THREE.MathUtils.clamp(P.pitch, -1.0, 0.45); prevYaw = P.yaw;
+  { const k = THREE.MathUtils.smoothstep(-P.pitch, 0.45, 1.1); camera.position.set(TRUCK.eye.x, TRUCK.eye.y - 0.1 * k, TRUCK.eye.z - 0.3 * k); } camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ'); camera.updateMatrixWorld(true);
+  if (rig) rig.update(); if (VEH.R.legs) VEH.R.legs.update(dt, { accel: ctl.throttle - ctl.brake, steer: VEH.steer * 2.6 });
+  const cp = VEH.cabPoint(); P.x = cp.x; P.z = cp.z; P.y = cp.y - EYE + 0.3;
+  const sp = Math.abs(VEH.v); audio.setLoopVol('truck', VEH.engine ? Math.min(0.9, 0.12 + sp / 14) : 0.0001); audio.setLoopVol('truckIdle', VEH.engine ? Math.max(0.15, 0.7 - sp / 10) : 0.0001);
+  { const L = audio.loops.get('truck'); if (L && L.src) L.src.playbackRate.value = 0.75 + Math.min(0.9, sp / 20); }
+  for (const b of VEH.beacons) b.material.emissiveIntensity = 0.2;
+  if ((truckSaveT += dt) > 2) { truckSaveT = 0; VEH.save(); }
+}
+
+// ---------------- v8: unlockable areas, field gadgets, the story layer, cinematics ----------------
+let STY = null;
+G.showNote = (n) => { $('noteText').innerHTML = `<h3>${esc(n.title)}</h3><p class="small">${esc(n.author)}</p>` + n.text.split('\n\n').map(q => `<p>${esc(q)}</p>`).join(''); show('note'); G.noteOpen = true; input.setEnabled(false); audio.play('paper', { vol: 0.6 }); };
+G.event = (e) => STY && STY.event(e);
+const GD = new Gadgets({ scene, camera, renderer, audio, G: { touch: () => PHONE || input.touchOn, toast: (t, d) => G.toast(t, d), event: (e) => G.event(e) }, save: () => STY && STY.save() });
+const CINE = new Cine({ camera, scene, sw: SW, audio, G: { onCine: (on) => { $('touch').classList.toggle('intro', on); if (on) { $('prompt').style.display = 'none'; $('tgtMark').style.display = 'none'; } } } });
+STY = new Story({ G, audio, gd: GD, cine: CINE });
+SW.model.traverse(o => o.layers.enable(3));
+SW.terrain = (x, z) => groundY(x, z, SW.model.position.y + 1.2); SW.ground = (x, z, ry) => groundY(x, z, (Number.isFinite(ry) ? ry : 1e9) + 1.2); // feet find floors, cuts, roads, the adit // the thermal pass draws only layer 3 white-hot
+status('Opening the ranger station...');
+const AREAS = new Areas(scene, W, { has: (k) => STY.has(k), sound: (id) => audio.play(id, { vol: 0.8 }), toast: (t, d) => G.toast(t, d), event: (e) => STY.event(e), addPickups: (...a) => STY.addPickups(...a) });
+STY.areas = AREAS; G.areas = AREAS;
+try { await AREAS.build(); } catch (e) { console.warn('[safe] areas', e); }
+if (W.forest) { W.forest.cache.forEach(m => m.clear()); W.forest.c.set(1e9, 1e9); } // re-scatter with the new cuts / pads cleared
+GD.load(STY.s.gadgets); const glove = STY.glovebox(VEH);
+function v8Update(dt, P_, fwd) {
+  G.areaInteract = [...AREAS.interact, ...(P.mode === 'ground' ? GD.pickupItems() : []), ...(P.mode === 'ground' ? [glove] : [])];
+  if (P_.has('gear')) GD.cycle();
+  if (P_.has('gact')) GD.use({ setBino: () => setBino(!bino), mode: P.mode, pos: V(P.x, P.y, P.z), yaw: P.yaw, blocked: (x, z) => !groundOK(x, z) || AREAS.blocked(x, z, 0.4), story: STY });
+  AREAS.update(dt); GD.update(dt, { sw: SW, pos: V(P.x, P.y, P.z), story: STY, clock: hhmm(G.clockMin) });
+  const nr = P.mode === 'truck' ? nearestRoad(VEH.x, VEH.z) : null;
+  STY.update(dt, { pos: V(P.x, P.y, P.z), driving: P.mode === 'truck', speed: Math.abs(VEH.v), veh: VEH, onMain: !!nr && nr.d < 5 && !nr.bridge, night: true, canCine: () => G.state === 'play' && !cut && !CINE.active && !G.noteOpen && !G.mapOpen && SW.state === 'off' && !bino });
+}
+function cineFrame(dt) {
+  CINE.update(dt); GR.update(dt); W.update(dt, camera); T.update(dt, G.time); AREAS.update(dt);
+  if (P.mode === 'truck') { VEH.drive(dt, { throttle: 0, brake: VEH.cineBrake ? 0.9 : 0.15, reverse: false, steer: 0, handbrake: false }, G.solids(VEH.x, VEH.z)); if (rig) rig.update(); const cp = VEH.cabPoint(); P.x = cp.x; P.z = cp.z; P.y = cp.y - EYE + 0.3; }
+  renderer.toneMappingExposure = G_baseExp.v * 1.25; listener(); render(false);
+}
+
 // ---------------- main loop ----------------
 let resizeTick = 0; const touchEl = $('touch');
 let last = performance.now(), creakT = 15, prevYaw = 0, fps = 60;
@@ -662,6 +754,7 @@ function frame(now) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
   if (G.state === 'intro' && intro) { intro.update(dt, inp); W.update(dt, camera); T.update(dt, G.time); listener(); render(false); return; }
   if (G.state === 'menu') { P.yaw += dt * 0.03; camera.position.set(0.3, F + EYE, 0.3); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ'); camera.fov = 62; camera.updateProjectionMatrix(); W.update(dt, camera); T.update(dt, G.time); render(false); return; }
+  if (CINE.active && G.state === 'play') { cineFrame(dt); return; }
   if (cut && (G.state === 'play' || G.state === 'tutorial')) {
     cutUpdate(dt); SW.update(dt, {}); GR.update(dt); W.update(dt, camera); T.update(dt, G.time); $('tgtMark').style.display = 'none'; $('prompt').style.display = 'none';
     renderer.toneMappingExposure = G_baseExp.v * 1.7; audio.breathing('scared'); listener(); render(false); return; }
@@ -688,6 +781,7 @@ function drawWaypoint() {
 }
 function gameUpdate(dt, inp) {
   const P_ = inp.pressed, Hh = inp.held;
+  if (P.mode === 'truck') truckInput(P_, Hh);
   // ---- actions ----
   // 1 pistol, 2 rifle (once you have it; flashlight before that), 3 hose, 4 flashlight
   if (P_.has('weapon2')) { if (G.has.rifle) P_.add('rifle'); else P_.add('torch'); }
@@ -710,9 +804,11 @@ function gameUpdate(dt, inp) {
   if (rifleOn && (P_.has('torchBtn') || P_.has('torchToggle'))) rifleVM.toggleLight();
   else if (P_.has('torch') || P_.has('torchBtn')) { setBino(false); if (!G.has.torch) G.toast('The flashlight is in the desk drawer.'); else if (vm.mode === 'torch') { if (P_.has('torchBtn')) vm.toggleTorch(); } else vm.equip('torch'); }
   if (!rifleOn && P_.has('torchToggle') && vm.mode === 'torch') vm.toggleTorch();
+  v8Update(dt, P_);
+  if (CINE.active) return;
   // ---- interact ----
   const eye = V(P.x, P.y + EYE, P.z); const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-  let tgt = null, bestS = -1; for (const it of [...T.interact, ...GR.interact, ...(P.mode === 'ground' ? CB.interact : []), genIt, hoseIt]) { if (it.avail && !it.avail()) continue; const d = it.pos.clone().sub(eye); const L = d.length(); if (L > it.r) continue; const s = fwd.dot(d) / L; if (s > 0.55 && s - L * 0.1 > bestS) { bestS = s - L * 0.1; tgt = it; } }
+  let tgt = null, bestS = -1; for (const it of [...T.interact, ...GR.interact, ...(P.mode === 'ground' ? CB.interact : []), genIt, hoseIt, truckIt, ...(G.areaInteract || [])]) { if (it.avail && !it.avail()) continue; const d = it.pos.clone().sub(eye); const L = d.length(); if (L > it.r) continue; const s = fwd.dot(d) / L; if (s > 0.55 && s - L * 0.1 > bestS) { bestS = s - L * 0.1; tgt = it; } }
   const pr = $('prompt'); if (tgt && !bino) { pr.style.display = 'block'; const t = (PHONE || input.touchOn ? useLabel(tgt) + ': ' : 'E: ') + tgt.label(); if (pr.textContent !== t) pr.textContent = t; } else pr.style.display = 'none';
   { const ub = $('tUse'), want = tgt && !bino ? useLabel(tgt) : 'USE'; if (ub.textContent !== want) ub.textContent = want; }
   if (P_.has('useDown')) { if (tgt && tgt.canHold && tgt.canHold()) holdTgt = tgt; else if (tgt && !tgt.hold) tgt.press(); else floodHeld = true; }
@@ -728,8 +824,10 @@ function gameUpdate(dt, inp) {
   inp.sprint = HZ.stamina(dt, inp.sprint, (G._lastMoving || 0) > 1.5) && inp.sprint; const moved = bino ? 0 : movePlayer(dt, inp);
   const moving = moved / Math.max(dt, 1e-3); G._lastMoving = moving;
   camera.position.set(P.x, P.y + EYE, P.z); /* no camera bob or shake: only the hands sway */ camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+  if (P.mode === 'truck') truckCam(dt, inp);
   const zf = Math.tan(vm.camera.fov * Math.PI / 360) / Math.tan(52 * Math.PI / 360); let fov = 2 * Math.atan(Math.tan(S.fov * Math.PI / 360) * zf) * 180 / Math.PI; if (G.binoK > 0.002) fov = 2 * Math.atan(Math.tan(S.fov * Math.PI / 360) / zoom) * 180 / Math.PI; else if (scopeK > 0) fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) / (1 + 3 * scopeK)) * 180 / Math.PI;
   $('scope').classList.toggle('on', scoped && !bino); G.scoped = scoped && !bino; if (G.scoped) { const b = Math.round(bearingOf(fwd.x, fwd.z)); const t = `4x  \u00b7  BRG ${String(b).padStart(3, '0')}\u00b0`; if ($('scopeInfo').textContent !== t) $('scopeInfo').textContent = t; }
+  if (GD.thermal && !bino) fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) / 2.5) * 180 / Math.PI;
   if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
   if (bino && ((G._rngT = (G._rngT || 0) + 1) % 5 === 0)) { const b = Math.round(bearingOf(fwd.x, fwd.z)); let rng = null; const o = camera.position; for (let d = 4; d < 1800; d += d < 200 ? 3 : 8) { const x = o.x + fwd.x * d, y = o.y + fwd.y * d, z = o.z + fwd.z * d; if (y < height(x, z)) { rng = d; break; } }
@@ -751,8 +849,8 @@ function gameUpdate(dt, inp) {
   const swActive = G.state === 'play' && P.mode === 'ground' && !G.noteOpen && (G.shift ? G.shift.aggr : 0) > 0;
   const swHead = SW.model.position.clone().add(V(0, 1.6, 0)); const lit = (torchW.visible && G.inView(swHead, 22) ? 1 : 0) + (T.flood.k > 0.3 ? 0.5 : 0);
   SW.update(dt, { player: V(P.x, P.y, P.z), active: swActive, aggr: G.shift ? G.shift.aggr : 0, lit: Math.min(1, lit + 0.15 + HZ.flash), viewDir: fwd, flash: HZ.flash,
-    cabin: CB, indoor: (P.indoor = P.mode === 'ground' && CB.indoors(P.x, P.z)), doorOpen: CB.door.open && Math.abs(CB.door.a) > 1, floorAt: CB.floorAt, avoid: (p) => CB.pushOut(p), route: swRoute,
-    flares: FK.zones(), trees: W.treePositions, aimed: (vm.ads && vm.mode === 'gun') || (rifleOn && rifleVM.adsK > 0.5), towerWatch: G.state === 'play' && P.mode === 'cab' && !G.noteOpen && (G.shift ? G.shift.aggr : 0) > 0, tower: V(0, 0, 0) });
+    cabin: CB, indoor: (P.indoor = P.mode === 'ground' && CB.indoors(P.x, P.z)), doorOpen: CB.door.open && Math.abs(CB.door.a) > 1, floorAt: CB.floorAt, avoid: (p) => { const r = CB.pushOut(p); AREAS.pushOut(p, 0.4); return r; }, route: swRoute,
+    flares: FK.zones().concat(GD.zones()), trees: W.treePositions, aimed: (vm.ads && vm.mode === 'gun') || (rifleOn && rifleVM.adsK > 0.5), towerWatch: G.state === 'play' && P.mode === 'cab' && !G.noteOpen && (G.shift ? G.shift.aggr : 0) > 0, tower: V(0, 0, 0) });
   if (G.revealT > 0) { G.revealT -= dt; if (G.revealT <= 0 && SW.state === 'watch') { SW.hide(); SW.cool = Math.max(SW.cool, 6); } }
   // lightning: thunder rolls in a few seconds later; sometimes the flash shows it standing out there, watching
   HZ.updateSky(dt, { night: true, indoor: !!P.indoor || (P.mode === 'cab' && Math.max(Math.abs(P.x), Math.abs(P.z)) < H), play: G.state === 'play' || G.state === 'tutorial', onFlash: () => { if (G.state === 'play' && SW.state === 'off' && (G.shift?.aggr || 0) > 0 && Math.random() < (P.mode === 'cab' ? 0.35 : 0.5)) setTimeout(() => lightningReveal(), 20); } });
@@ -773,7 +871,7 @@ function gameUpdate(dt, inp) {
   audio.breathing((vm.ads || bino) ? 'hold' : (panicT > 0 || HZ.stam < 0.15) ? 'panic' : scareT > 0 ? 'scared' : (P.mode === 'stairs' && moving > 0.2) ? 'stairs' : moving > 2.8 ? 'sprint' : (moving > 2 || (P.mode === 'ground' && moving > 1.2)) ? 'run' : moving > 0.2 ? 'move' : 'idle');
   // ---- HUD ----
   $('clock').textContent = G.state === 'tutorial' ? 'Night 1 \u00b7 9:00 PM' : `${G.night > 7 ? 'Endless ' + (G.night - 7) : 'Night ' + G.night} \u00b7 ${hhmm(G.clockMin)}`;
-  { const t = hoseOn ? 'HOSE' : rifleOn ? `.308  ${rifleVM.ammo.mag + rifleVM.ammo.chamber} | ${rifleVM.ammo.reserve}` : vm.mode === 'gun' && !vm.hidden ? `${vm.ammo.mag + vm.ammo.chamber} | ${vm.ammo.reserve}` : ''; if ($('ammo').textContent !== t) $('ammo').textContent = t; }
+  { const t = hoseOn ? 'HOSE' : rifleOn ? `7.62  ${rifleVM.ammo.mag + rifleVM.ammo.chamber} | ${rifleVM.ammo.reserve}` : vm.mode === 'gun' && !vm.hidden ? `${vm.ammo.mag + vm.ammo.chamber} | ${vm.ammo.reserve}` : ''; if ($('ammo').textContent !== t) $('ammo').textContent = t; }
   { const ce = $('compass'); const on = G.state === 'play' && !bino && !G.scoped; ce.style.display = on ? 'block' : 'none'; if (on && ((G._cmpT = (G._cmpT || 0) + 1) & 1)) { const marks = [];
       if (P.mode !== 'cab') marks.push({ b: bearingOf(-P.x, -P.z), l: 'TOWER' }); if (!P.indoor && Math.hypot(P.x - CB.center.x, P.z - CB.center.z) > 6) marks.push({ b: bearingOf(CB.center.x - P.x, CB.center.z - P.z), l: 'CABIN', cls: 'cab' });
       if (nearFire && !nearFire.out) marks.push({ b: bearingOf(nearFire.pos.x - P.x, nearFire.pos.z - P.z), l: 'FIRE', cls: 'cab' }); HZ.drawCompass(ce, $('compassStrip'), fwd, marks); } }
@@ -789,6 +887,8 @@ function listener() {
   else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
 }
 function render(withVM) {
+  const sc = window.__shotCam; if (sc) { renderer.clear(); renderer.render(scene, sc); return; } // test hook: external screenshot camera
+  if (GD.thermal && G.state === 'play' && !CINE.active) { GD.render(renderer, scene, camera); return; }
   renderer.clear(); renderer.render(scene, camera);
   if (withVM) { lightVM(); renderer.clearDepth(); vm.camera.updateMatrixWorld(); renderer.render(vm.scene, vm.camera); }
 }
@@ -809,5 +909,5 @@ G.state = 'menuWait'; render(false);
 G.state = 'boot'; status(PHONE ? 'Ready.' : 'Ready.'); show('splashGo'); $('loadMsg').classList.add('small');
 requestAnimationFrame(frame);
 // test hooks (headless checks)
-window.__game = { camera, torchW, radio: () => ({ cur: radioCur && { t: radioCur.t, dur: radioCur.dur, shown: radioCur.shown, out: radioCur.out }, q: radioQ.length, state: G.state }), G, P, input, vm, T, W, startIntro, startTutorial, continueNight, toMenu, tutorial: () => tut, intro: () => intro, setBino, director, fires, shoot, radioPress, GR, SW, hoseVM, stream, get nearFire() { return nearFire; }, outage, deadFire, restorePower, startCutscene, shiftComplete, resetShift, startNight, startIntro, hoseEquip, takeHose, genIt, hoseIt, fireOut, found, secretsLine, openSecret, cut: () => cut, ST, stairAt, waypoint, CB, height, rifleVM, HZ, giveRifle, rifleEquip, rifleOff, openMap, siteMap, lightningReveal, hitSW, renderer, FK, get rifleOn() { return rifleOn; } };
+window.__game = { AREAS, GD, STY, CINE, getIntro: () => intro, nearestRoad, groundY, VEH, enterTruck, exitTruck, TER, camera, torchW, radio: () => ({ cur: radioCur && { t: radioCur.t, dur: radioCur.dur, shown: radioCur.shown, out: radioCur.out }, q: radioQ.length, state: G.state }), G, P, input, vm, T, W, startIntro, startTutorial, continueNight, toMenu, tutorial: () => tut, intro: () => intro, setBino, director, fires, shoot, radioPress, GR, SW, hoseVM, stream, get nearFire() { return nearFire; }, outage, deadFire, restorePower, startCutscene, shiftComplete, resetShift, startNight, startIntro, hoseEquip, takeHose, genIt, hoseIt, fireOut, found, secretsLine, openSecret, cut: () => cut, ST, stairAt, waypoint, CB, height, rifleVM, HZ, giveRifle, rifleEquip, rifleOff, openMap, siteMap, lightningReveal, hitSW, renderer, FK, get rifleOn() { return rifleOn; } };
 window.THREE = THREE; window.gameReady = true;

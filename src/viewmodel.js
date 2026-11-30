@@ -1,5 +1,6 @@
 // First-person viewmodel: pistol + hands + flashlight with a keyframed/procedural animation system.
 import * as THREE from 'three';
+import { skinPistol } from './game/realguns.js';
 import { buildGun, buildGunMaterials, buildMagazine, buildCasing, buildFlashlight, GUN_DIM } from './gun.js';
 import { addSleeve } from './game/sleeve.js';
 import { buildHand, poseHand, lerpPose, HAND_POSES, aimForearm } from './hands.js';
@@ -132,7 +133,7 @@ export class ViewModel {
     this.scene.add(this.camera);
     this.root = new THREE.Group(); this.camera.add(this.root);
     this.M = buildGunMaterials();
-    this.gun = buildGun(this.M); this.root.add(this.gun);
+    this.gun = buildGun(this.M); this.root.add(this.gun); skinPistol(this.gun, this);
     this.rh = buildHand('R'); this.gun.add(this.rh);
     this.lh = buildHand('L'); this.root.add(this.lh);
     this.torch = buildFlashlight(); this.root.add(this.torch); this.torch.visible = false;

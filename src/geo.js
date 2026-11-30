@@ -105,6 +105,7 @@ function addPath(path, hs, id) {
 }
 addPath(ROAD, ROAD_H, 0); addPath(SPUR, SPUR_H, 1);
 export function roadInfo(x, z) {
+  if (TER.ready) { const r = nearestRoad(x, z); return { d: r.d, h: r.y, w: r.w, bridge: r.bridge, road: r.road }; }
   const segs = grid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL));
   let best = 1e9, bh = 0;
   if (segs) for (const [ax, az, bx, bz, ha, hb] of segs) {
@@ -158,7 +159,9 @@ export function forest(x, z) {
 export let MAPD = null;   // { heights, n, step, half, json, dens, dn, burn, bn }
 // the terrain mesh is a coarser grid (every K-th sample, PlaneGeometry triangulation); height() must return the RENDERED surface or props/roads float above it
 let TK = 1; export function setTerrainStride(k) { TK = Math.max(1, k | 0); }
+import { TER, terrainHeight, nearestRoad } from './terrain.js';
 function mapHeight(x, z) {
+  if (TER.ready) return terrainHeight(x, z);
   if (TK > 1) { const M = MAPD, n = M.n, H = M.heights, st = M.step * TK, seg = Math.floor((n - 1) / TK);
     let fx = (x + M.half) / st, fz = (z + M.half) / st; fx = Math.min(seg - 1e-6, Math.max(0, fx)); fz = Math.min(seg - 1e-6, Math.max(0, fz));
     const c = Math.floor(fx), r = Math.floor(fz); fx -= c; fz -= r; const V = (rr, cc) => H[(rr * TK) * n + cc * TK];
@@ -196,4 +199,12 @@ export function useMap(M) {
   set(SPUR, J.road.polyline_hale_spur.map(p => [p.x, p.z])); set(SPUR_H, J.road.polyline_hale_spur.map(p => p.y));
   ROAD.bridge = J.road.polyline_main.map(p => !!p.bridge);
   grid.clear(); addPath(ROAD, ROAD_H, 0); addPath(SPUR, SPUR_H, 1);
+}
+// v8: dense graded centrelines from the terrain build replace the 20 m polylines (lot first, like polyline_main)
+export function useTerrainRoads() {
+  const set = (arr, pts) => { arr.length = 0; for (const p of pts) arr.push(p); };
+  const m = TER.roads.main, n = m.n; const P = [], Hh = [], B = [];
+  for (let i = n - 1; i >= 0; i--) { P.push([m.x[i], m.z[i]]); Hh.push(m.y[i]); B.push(!!m.b[i]); }
+  set(ROAD, P); set(ROAD_H, Hh); ROAD.bridge = B;
+  const sp = TER.roads.spur; set(SPUR, Array.from(sp.x, (x, i) => [x, sp.z[i]])); set(SPUR_H, Array.from(sp.y));
 }

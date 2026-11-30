@@ -24,16 +24,17 @@ export class Input {
   lock() { if (this.phone || this.touchOn) return; const c = this.canvas; try { const r = c.requestPointerLock && c.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
   press(n) { this.pressed.add(n); }
   bindKeys() {
-    const map = { KeyR: 'reload', Digit1: 'gun', Digit2: 'weapon2', Digit3: 'hose', Digit4: 'flare', KeyG: 'flare', Digit5: 'torch', KeyB: 'bino', KeyF: 'torchToggle' };
+    const map = { KeyR: 'reload', Digit1: 'gun', Digit2: 'weapon2', Digit3: 'hose', Digit4: 'flare', KeyG: 'flare', Digit5: 'torch', KeyB: 'bino', KeyF: 'torchToggle', KeyQ: 'gear', KeyX: 'gact' };
     addEventListener('keydown', (e) => {
       if (e.repeat) return; if (!this.enabled) return;
       this.keys.add(e.code);
       if (map[e.code]) this.press(map[e.code]);
       if (e.code === 'KeyE') { this.held.add('use'); this.press('useDown'); }
       if (e.code === 'Escape' || e.code === 'KeyP') this.onPause && this.onPause();
-      if (e.code === 'Space') this.press('skip');
+      if (e.code === 'Space') { this.press('skip'); this.held.add('hbrake'); }
+      if (e.code === 'KeyH') this.press('horn'); if (e.code === 'KeyL') this.press('lights');
     });
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'KeyE') { this.held.delete('use'); this.press('useUp'); } });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Space') this.held.delete('hbrake'); if (e.code === 'KeyE') { this.held.delete('use'); this.press('useUp'); } });
     addEventListener('blur', () => { this.keys.clear(); this.held.clear(); });
   }
   bindMouse() {
@@ -80,6 +81,8 @@ export class Input {
     btn('tHose', () => this.press('hose'));
     btn('tRifle', () => this.press('rifle'));
     btn('tFlood', () => this.held.add('flood'), () => this.held.delete('flood'));
+    btn('tGear', () => this.press('gear'));
+    btn('tAct', () => this.press('gact'));
     btn('tUse', () => { this.held.add('use'); this.press('useDown'); }, () => { this.held.delete('use'); this.press('useUp'); });
     btn('tPause', () => this.onPause && this.onPause());
   }

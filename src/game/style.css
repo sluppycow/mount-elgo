@@ -151,3 +151,20 @@ body.touchui #kit{left:50%;transform:translateX(-50%);bottom:calc(6px + env(safe
 #kitBat:after{content:"";position:absolute;right:-4px;top:2px;width:2px;height:4px;background:#d8d0bc}
 #kitBatBar{position:absolute;left:1px;top:1px;bottom:1px;background:#9fd27a;display:block}
 #kitBat.low #kitBatBar{background:#ff5a3a}
+/* v8: driving the truck - only the controls that make sense in the cab */
+body.driving #tReload, body.driving #tBino, body.driving #tFlare, body.driving #tGun, body.driving #tHose, body.driving #tRifle, body.driving #tFlood, body.driving .gadgetbar { display: none !important; }
+
+/* v8 gadgets */
+#tGear{width:50px;height:50px;right:calc(192px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));font-size:11px}
+#tAct{width:52px;height:52px;right:calc(160px + env(safe-area-inset-right));bottom:calc(78px + env(safe-area-inset-bottom));font-size:11px}
+#touch.intro #tGear,#touch.intro #tAct{display:none}
+#gadgetbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:4;pointer-events:none;font:600 12px/1.2 ui-monospace,Menlo,monospace;color:#d9d3c2;letter-spacing:.08em;text-shadow:0 1px 2px #000;white-space:nowrap}
+#gadgetbar .gk{display:inline-block;border:1px solid #d9d3c288;border-radius:3px;padding:1px 5px;margin:0 6px;font-size:10px;opacity:.75}
+#scanner{position:fixed;right:calc(14px + env(safe-area-inset-right));top:calc(74px + env(safe-area-inset-top));z-index:4;display:none;pointer-events:none;background:#0b0f0acc;border:1px solid #3c5a2c;border-radius:4px;padding:6px 9px;font:12px/1.35 ui-monospace,Menlo,monospace;color:#9fd27a;min-width:150px}
+#scanner.on{display:block}
+#camfeed{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(60px + env(safe-area-inset-top));z-index:4;display:none;pointer-events:none;border:2px solid #222;box-shadow:0 2px 10px #000}
+#camfeed.on{display:block} #camfeed canvas{display:block;width:220px;height:auto}
+#thermalOv{position:fixed;inset:0;z-index:3;display:none;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 38vmin,#000 40vmin)}
+#thermalOv.on{display:block}
+#thermalInfo{position:absolute;left:50%;top:calc(50% + 34vmin);transform:translateX(-50%);font:11px ui-monospace,Menlo,monospace;color:#ddd;letter-spacing:.12em}
+body.cine #gadgetbar, body.cine #cross, body.cine #prompt, body.cine #ammo, body.cine #compass, body.cine #tgtMark, body.cine #scanner{display:none !important}

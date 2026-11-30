@@ -4,6 +4,7 @@
 // rifle), claw gouges and old blood. Outside: a dirt trail with lantern posts, bone totems, clawed snags, an abandoned
 // campsite, a small grove, ground mist, moths and embers. Everything is grounded on height(); full player collision.
 import * as THREE from 'three';
+import { skinRifle } from './realguns.js';
 import { height } from '../geo.js';
 import { mulberry32 } from '../noise.js';
 import { fabricMaps, barkMaps, texOf, smokeAtlas } from '../procedural.js';
@@ -254,7 +255,7 @@ function buildInterior(CB) {
   // gun rack on the back wall: two pegged arms, the rifle across them, two loose rounds on the shelf, mounted deer skull above
   { const zb = -D2 + T; const rx = 1.3; for (const dx of [-0.42, 0.42]) { K.box('dark', 0.08, 0.3, 0.06, rx + dx, 1.32, zb + 0.03); K.box('dark', 0.06, 0.06, 0.18, rx + dx, 1.26, zb + 0.1); K.box('dark', 0.05, 0.08, 0.04, rx + dx, 1.31, zb + 0.18); }
     K.box('board', 1.1, 0.03, 0.16, rx, 1.08, zb + 0.08);
-    const rifle = buildRifle(rifleMaterials(), { light: true }); rifle.rotation.y = -Math.PI / 2; rifle.position.set(rx + 0.12, 1.37, zb + 0.1); root.add(rifle); CB.rifle = rifle; CB.rifleLocal = rifle.position.clone();
+    const rifle = buildRifle(rifleMaterials(), { light: true }); skinRifle(rifle); rifle.rotation.y = -Math.PI / 2; rifle.position.set(rx + 0.12, 1.37, zb + 0.1); root.add(rifle); CB.rifle = rifle; CB.rifleLocal = rifle.position.clone();
     const RM = rifleMaterials(); for (const dx of [-0.1, -0.03]) { const rd = buildRifleRound(RM); rd.rotation.set(0, 0.7 + dx * 4, Math.PI / 2); rd.position.set(rx + dx, 1.1, zb + 0.08); root.add(rd); (CB.rackRounds ||= []).push(rd); }
     const sk = buildDeerSkull(); sk.scale.setScalar(0.85); sk.rotation.set(-0.15, 0, 0); sk.position.set(rx, 1.95, zb + 0.12); root.add(sk); K.box('dark', 0.28, 0.36, 0.03, rx, 1.92, zb + 0.015); }
   // oil lantern on the table + its light, the ranger's note under it
@@ -327,7 +328,7 @@ function finishCabin(CB) {
   CB.doorLatch = W3(0, 1.05, D2 - T / 2);
   CB.interact.push(
     { id: 'cabinDoor', pos: W3(0, 1.1, D2 - T / 2), r: 2.3, use: () => CB.door.open ? 'CLOSE' : 'OPEN', label: () => CB.door.open ? 'Close the cabin door' : 'Open the cabin door', press: () => { CB.door.open = !CB.door.open; CB.door.target = CB.door.open ? 1.72 : 0; CB.onDoor && CB.onDoor(CB.door.open, CB.doorLatch); } },
-    { id: 'rifle', pos: CB.rifleWorld.clone(), r: 2.0, use: () => 'TAKE', label: () => 'Take the rifle (.308, scoped)', avail: () => !CB.rifleTaken, press: () => { CB.rifle.visible = false; CB.rifleTaken = true; for (const rd of CB.rackRounds || []) rd.visible = false; CB.onTakeRifle && CB.onTakeRifle(); } },
+    { id: 'rifle', pos: CB.rifleWorld.clone(), r: 2.0, use: () => 'TAKE', label: () => 'Take the rifle (7.62, scoped)', avail: () => !CB.rifleTaken, press: () => { CB.rifle.visible = false; CB.rifleTaken = true; for (const rd of CB.rackRounds || []) rd.visible = false; CB.onTakeRifle && CB.onTakeRifle(); } },
     { id: 'cabinNote', pos: CB.noteWorld.clone(), r: 1.8, use: () => 'READ', label: () => 'Read the note on the table', press: () => CB.onNote && CB.onNote('ranger') });
   CB.resetRifle = () => { CB.rifleTaken = false; CB.rifle.visible = CB.detailOn !== false; for (const rd of CB.rackRounds || []) rd.visible = true; };
   // every mesh under the cabin root gets its world matrix once; static from here on

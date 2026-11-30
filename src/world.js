@@ -6,6 +6,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { mulberry32, fbm } from './noise.js';
 import { pineGeometry, pineMaterials, impostorTexture } from './trees.js';
+import { TER, TerrainTiles, buildRoads, CUTS } from './terrain.js';
+import { Forest } from './forest.js';
 
 export const QUALITY = {
   low:    { seg: 200, near: 300, nearStep: 11, midStep: 24, farStep: 48, far: 9000, shadows: false, shadowSize: 1024, pixel: 0.7, post: false, bloom: false },
@@ -77,9 +79,11 @@ function mapTerrainMaterial(M, tex, phone) {
   const splat = L.load(M.base + 'mychief-map-splat-1024.png');
   const m = new THREE.MeshStandardMaterial({ map: alb, roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tGround: { value: tex.ground }, tRock: { value: tex.rock }, tLeaves: { value: tex.leaves }, tGravel: { value: tex.gravel }, tSplat: { value: splat } });
+    Object.assign(sh.uniforms, { uCutA: CUTS.uA, uCutB: CUTS.uB, tGround: { value: tex.ground }, tRock: { value: tex.rock }, tLeaves: { value: tex.leaves }, tGravel: { value: tex.gravel }, tSplat: { value: splat } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed,1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGround, tRock, tLeaves, tGravel, tSplat; varying vec3 vWP;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tGround, tRock, tLeaves, tGravel, tSplat; varying vec3 vWP; uniform vec4 uCutA[4]; uniform vec4 uCutB[4];')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  for (int i = 0; i < 4; i++) { vec2 d = vWP.xz - uCutA[i].xy; vec2 l = vec2(d.x * uCutA[i].z - d.y * uCutA[i].w, d.x * uCutA[i].w + d.y * uCutA[i].z); if (abs(l.x) < uCutB[i].x && abs(l.y) < uCutB[i].y && vWP.y > uCutB[i].z - 0.5) discard; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         { // near detail: tiled CC0 textures weighted by the splat, modulating the satellite albedo; fades out by ~800 m
           float dist = length(vWP - cameraPosition); float nearK = 1.0 - smoothstep(250.0, 800.0, dist);
@@ -329,6 +333,7 @@ export function makeCabin(tex, lit = false) {
   return g;
 }
 
+const _cp = new THREE.Vector3();
 export function buildWorld(scene, renderer, qualityName = 'low', opts = {}) {
   const Q = QUALITY[qualityName] || QUALITY.low; const M = MAPD; const phone = !!opts.phone;
   if (M) setTerrainStride({ low: 4, medium: 2, high: 2, ultra: 1 }[qualityName] || 4);
@@ -348,8 +353,9 @@ export function buildWorld(scene, renderer, qualityName = 'low', opts = {}) {
   W.sky = makeSky(); W.group.add(W.sky);
   // terrain
   W.map = M;
-  const tg = M ? mapTerrainGeometry(M, { low: 4, medium: 2, high: 2, ultra: 1 }[qualityName] || 4) : terrainGeometry(Q.seg);
-  W.terrain = new THREE.Mesh(tg, M ? mapTerrainMaterial(M, tex, phone) : terrainMaterial(tex)); W.terrain.receiveShadow = true; W.terrain.name = 'terrain'; W.group.add(W.terrain);
+  if (M && TER.ready) { W.tiles = new TerrainTiles(mapTerrainMaterial(M, tex, phone), qualityName === 'low' ? { near: 230, mid: 850, far: 2100 } : { near: 330, mid: 1200, far: 2800 }); W.terrain = W.tiles.group; W.group.add(W.terrain); }
+  else { const tg = M ? mapTerrainGeometry(M, { low: 4, medium: 2, high: 2, ultra: 1 }[qualityName] || 4) : terrainGeometry(Q.seg);
+  W.terrain = new THREE.Mesh(tg, M ? mapTerrainMaterial(M, tex, phone) : terrainMaterial(tex)); W.terrain.receiveShadow = true; W.terrain.name = 'terrain'; W.terrain.userData.terrain = true; W.group.add(W.terrain); }
   // distant ring mountains (silhouettes beyond the playable map)
   {
     const seg = 160, rings = 6, R0 = 7400, R1 = 14000; const pos = [], idx = [];
@@ -369,19 +375,32 @@ export function buildWorld(scene, renderer, qualityName = 'low', opts = {}) {
   // roads
   const roadMat = roadMaterial(tex);
   tex.gravel.repeat.set(1, 1);
-  const mainRoad = roadMesh(ROAD, ROAD_H, 5.2, roadMat); W.group.add(mainRoad); W.group.add(roadMesh(SPUR, SPUR_H, 3.6, roadMat));
-  W.group.add(roadPosts(mainRoad, tex));
+  if (TER.ready) { const timber = new THREE.MeshStandardMaterial({ map: tex.brown, normalMap: tex.brownN, roughnessMap: tex.brownR, color: 0x9a8a78, roughness: 1 });
+    const deck = new THREE.MeshStandardMaterial({ map: tex.planks, normalMap: tex.planksN, roughnessMap: tex.planksR, color: 0xa09080, roughness: 1, side: THREE.DoubleSide });
+    W.roads = buildRoads(roadMat, deck, timber); W.group.add(W.roads); }
+  else { const mainRoad = roadMesh(ROAD, ROAD_H, 5.2, roadMat); W.group.add(mainRoad); W.group.add(roadMesh(SPUR, SPUR_H, 3.6, roadMat));
+  W.group.add(roadPosts(mainRoad, tex)); }
+  W.tex = tex;
   // trees
-  const rnd = mulberry32(42);
-  const sc = scatterTrees(Q, rnd); W.treeCounts = { near: sc.near.length, mid: sc.mid.length, far: sc.far.length };
+  const rnd = mulberry32(42); const low = qualityName === 'low';
   // conifers: drooping needle bough cards with soft crown normals (near), lighter cards (mid), impostors (far)
-  const nearGeo = pineGeometry(qualityName === 'low' ? { whorls: 15, per: 8, segs: 2, across: 3, seed: 1, radius: 0.27 } : { whorls: 18, per: 8, segs: 3, across: 3, seed: 1, radius: 0.27 });
-  W.treesNear = instanced(nearGeo, pineMaterials(), sc.near, 1); W.treesNear.castShadow = true; W.treesNear.receiveShadow = true; W.group.add(W.treesNear);
-  const midGeo = pineGeometry({ whorls: 9, per: 6, segs: 1, across: 2, seed: 2, trunkSides: 4, cardW: 1.1, radius: 0.27 });
-  W.treesMid = instanced(midGeo, pineMaterials({ dense: true }), sc.mid, 1); W.group.add(W.treesMid);
+  const nearGeo = pineGeometry(low ? { whorls: 13, per: 7, segs: 2, across: 3, seed: 1, radius: 0.27 } : { whorls: 18, per: 8, segs: 3, across: 3, seed: 1, radius: 0.27 });
+  const midGeo = pineGeometry(low ? { whorls: 6, per: 5, segs: 1, across: 2, seed: 2, trunkSides: 4, cardW: 1.25, radius: 0.27 } : { whorls: 9, per: 6, segs: 1, across: 2, seed: 2, trunkSides: 4, cardW: 1.1, radius: 0.27 });
   const q1 = new THREE.PlaneGeometry(0.62, 1, 1, 1); q1.translate(0, 0.5, 0); const q2 = q1.clone().rotateY(Math.PI / 2);
   const farGeo = mergeGeometries([q1, q2]);
-  W.treesFar = instanced(farGeo, new THREE.MeshStandardMaterial({ map: impostorTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 }), sc.far, 1); W.group.add(W.treesFar);
+  let sc = { near: [] };
+  if (TER.ready) {
+    // streamed around the player / truck anywhere on the map (v8)
+    W.forest = new Forest(W.group, { nearGeo, nearMat: pineMaterials(), midGeo, midMat: pineMaterials({ dense: true }), farGeo, farMat: new THREE.MeshStandardMaterial({ map: impostorTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 }),
+      nearR: low ? 170 : Q.near, nearStep: Q.nearStep, midR: low ? 900 : 1300, midStep: Q.midStep, farStep: Q.farStep, shadows: true });
+    W.forest.update(new THREE.Vector3(0, 0, 0)); W.treesNear = W.forest.near; W.treesMid = W.forest.mid; W.treesFar = W.forest.far; sc.near = W.forest.list;
+    W.treeCounts = { near: W.forest.near.count, mid: W.forest.mid.count, far: W.forest.farCount };
+  } else {
+    sc = scatterTrees(Q, rnd); W.treeCounts = { near: sc.near.length, mid: sc.mid.length, far: sc.far.length };
+    W.treesNear = instanced(nearGeo, pineMaterials(), sc.near, 1); W.treesNear.castShadow = true; W.treesNear.receiveShadow = true; W.group.add(W.treesNear);
+    W.treesMid = instanced(midGeo, pineMaterials({ dense: true }), sc.mid, 1); W.group.add(W.treesMid);
+    W.treesFar = instanced(farGeo, new THREE.MeshStandardMaterial({ map: impostorTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 }), sc.far, 1); W.group.add(W.treesFar);
+  }
   W.treePositions = sc.near; // used for shot raycasts near the tower
   // cabins: Hale cabin + two by the valley road
   if (M) { for (const c of M.json.cabins) { const cb = makeCabin(tex); cb.position.set(c.x, height(c.x, c.z), c.z); cb.rotation.y = Math.PI - c.face_bearing_deg * Math.PI / 180; cb.name = c.id; W.group.add(cb); W.cabins.push(cb); if (c.id === 'hale_cabin') W.hale = cb; } }
@@ -403,10 +422,10 @@ export function buildWorld(scene, renderer, qualityName = 'low', opts = {}) {
   W.setPreset = (name) => setPreset(W, scene, renderer, name);
   W.setPreset('night');
   W.update = (dt, cam) => {
-    W.time += dt; W.sky.position.copy(cam.position); W.sky.material.uniforms.uTime.value = W.time;
+    W.time += dt; cam.getWorldPosition(_cp); W.sky.position.copy(_cp); if (W.tiles) W.tiles.update(_cp); if (W.forest && W.forest.update(_cp)) W.treePositions = W.forest.list; W.sky.material.uniforms.uTime.value = W.time;
     W.lake.material.uniforms.uTime.value = W.time;
     // keep the shadow frustum around the camera (tower / intro truck)
-    const c = cam.position; W.sun.target.position.set(c.x, c.y - 10, c.z); W.sun.position.copy(W.sun.target.position).addScaledVector(W.lightDir, 200);
+    const c = _cp; W.sun.target.position.set(c.x, c.y - 10, c.z); W.sun.position.copy(W.sun.target.position).addScaledVector(W.lightDir, 200);
   };
   W.raycastTargets = [W.terrain];
   return W;

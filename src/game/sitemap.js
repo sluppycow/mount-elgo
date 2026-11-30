@@ -39,7 +39,7 @@ export function drawSiteMap(cv, { CB, GR, T }) {
   if (CB) { const c = CB.center; const [cx, cy] = toC(c.x, c.z); x.save(); x.translate(cx, cy); x.rotate(-CB.yaw); x.strokeStyle = ink; x.lineWidth = 2; x.strokeRect(-2.8 * s, -2.2 * s, 5.6 * s, 6.2 * s); x.restore();
     x.strokeStyle = '#b01a10'; x.lineWidth = 5; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx - 16, cy - 16); x.lineTo(cx + 16, cy + 16); x.moveTo(cx + 16, cy - 16); x.lineTo(cx - 16, cy + 16); x.stroke();
     x.beginPath(); x.ellipse(cx, cy, 34, 28, 0.3, 0, 7); x.lineWidth = 2.5; x.stroke();
-    label('OLD RANGER CABIN', c.x, c.z, -140, -46, '#8a1208', 'bold 29px "Courier New",monospace'); label("MARSH'S .308 ON RACK", c.x, c.z, -150, 64, '#8a1208', 'italic bold 23px "Courier New",monospace');
+    label('OLD RANGER CABIN', c.x, c.z, -140, -46, '#8a1208', 'bold 29px "Courier New",monospace'); label("MARSH'S RIFLE ON RACK", c.x, c.z, -150, 64, '#8a1208', 'italic bold 23px "Courier New",monospace');
     if (CB.campPos) { const [ax, ay] = toC(CB.campPos.x, CB.campPos.z); x.strokeStyle = ink; x.lineWidth = 2; x.beginPath(); x.moveTo(ax - 7, ay + 6); x.lineTo(ax, ay - 7); x.lineTo(ax + 7, ay + 6); x.closePath(); x.stroke(); label('old camp?', CB.campPos.x, CB.campPos.z, 10, 4, ink, 'italic 19px "Courier New",monospace'); } }
   // title block, north arrow, scale
   x.fillStyle = 'rgba(216,204,171,0.9)'; x.fillRect(N - 330, N - 120, 310, 100); x.strokeStyle = ink; x.lineWidth = 2; x.strokeRect(N - 330, N - 120, 310, 100);

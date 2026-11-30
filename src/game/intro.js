@@ -3,7 +3,10 @@
 import * as THREE from 'three';
 import { ROAD, ROAD_H, LOT, height } from '../geo.js';
 import { buildHand, poseHand, aimForearm, skinMaterials } from '../hands.js';
-import { buildTruck, buildWalkie, GAUGE } from '../truck.js';
+import { buildWalkie, GAUGE } from '../truck.js';
+import { TER } from '../terrain.js';
+import { roadProfile } from './vehicle.js';
+import { roadAt as roadAtL } from '../terrain.js';
 import { solveWalkie } from '../grip.js';
 import { fabricMaps, texOf } from '../procedural.js';
 import { addSleeve } from './sleeve.js';
@@ -38,15 +41,12 @@ export class Intro {
   constructor(game, data) {
     this.g = game; this.d = data; this.t = 0; this.done = false; this.cues = new Set();
     const scene = game.scene, vm = game.vm;
-    // ----- path: the last ~680 m of the main road, ending at the lot -----
-    let pts = ROAD.map((p, i) => V(p[0], ROAD_H.length === ROAD.length ? ROAD_H[i] : height(p[0], p[1]), p[1]));
-    if (pts[0].distanceTo(V(LOT.x, pts[0].y, LOT.z)) < pts[pts.length - 1].distanceTo(V(LOT.x, pts[pts.length - 1].y, LOT.z))) pts.reverse(); // drive toward the lot
-    let acc = 0; const keep = [pts[pts.length - 1]];
-    for (let i = pts.length - 2; i >= 0 && acc < 700; i--) { acc += pts[i].distanceTo(pts[i + 1]); keep.unshift(pts[i]); }
-    this.path = keep; this.cum = [0]; for (let i = 1; i < keep.length; i++) this.cum.push(this.cum[i - 1] + keep[i].distanceTo(keep[i - 1])); this.L = this.cum[this.cum.length - 1];
-    const arrive = (data.cue_markers.find(c => c.id === 'arrive_lot') || { time_s: 74.43 }).time_s; this.T = arrive; this.v0 = this.L / (arrive - 4);
-    // ----- truck: contoured cab (src/truck.js) -----
-    const TK = buildTruck(scene); const T = this.truck = TK.group; this.R = TK.R;
+    // ----- v8 path: the graded main-road centreline (MyChief routes, Catmull-Rom every 2 m), corner speeds from curvature,
+    // arriving at the lot on the arrive_lot cue. The truck is the one persistent USFS pickup (game.vehicle). -----
+    const arrive = (data.cue_markers.find(c => c.id === 'arrive_lot') || { time_s: 74.43 }).time_s; this.T = arrive;
+    const veh = this.veh = game.vehicle; const RD = this.road = TER.roads.main; this.prof = roadProfile(RD, RD.L - 9, arrive); this.L = this.prof.sEnd;
+    veh.setInside(true); veh.engine = true; veh.lights = false;
+    const TK = { group: veh.interior, R: veh.R }; const T = this.truck = TK.group; this.R = TK.R;
     const wheel = this.wheel = TK.R.wheel; const Rw = TK.R.wheelR;
     // right hand: the solved power-grip fist (made for a 25 mm tube) closed round the 27 mm leather rim at 2 o'clock
     const bd = backDir(vm);
@@ -76,25 +76,16 @@ export class Intro {
   }
   start() {
     const g = this.g; g.camera.position.set(0, 0, 0); g.camera.rotation.set(0, 0, 0); this.truck.add(g.camera); { const k = THREE.MathUtils.smoothstep(-this.pitch, 0.45, 1.1); g.camera.position.set(this.camRig.x, this.camRig.y - 0.1 * k, this.camRig.z - 0.3 * k); } /* lean forward to look down into the footwell */
-    g.audio.loop('truck', 'truck-drive-loop', 0.8, 'sfx'); g.audio.birds(true); this.place(0, 0);
+    g.audio.loop('truck', 'truck-drive-loop', 0.8, 'sfx'); g.audio.birds(true); this.place(this.sAt(0), 0);
   }
-  sAt(t) { const v0 = this.v0, T = this.T; if (t < T - 8) return v0 * t; const u = Math.min(8, t - (T - 8)); return v0 * (T - 8) + v0 * u - v0 * u * u / 16; }
-  pointAt(s) { s = Math.max(0, Math.min(this.L, s)); let i = 1; while (i < this.cum.length - 1 && this.cum[i] < s) i++; const f = (s - this.cum[i - 1]) / Math.max(1e-6, this.cum[i] - this.cum[i - 1]); return this.path[i - 1].clone().lerp(this.path[i], f); }
+  sAt(t) { return this.prof.sAt(t); }
   place(s, dt) {
-    // v7: dead-centre on the rendered road: same centreline polyline + the road mesh's height rule, heading from the local
-    // tangent (short symmetric look-ahead), wheels sampled at the axles so the body pitches/rolls with the gravel.
-    const p = this.pointAt(s), a = this.pointAt(s + 3.5), b = this.pointAt(s - 3.5);
-    let dir = a.clone().sub(b); if (s > this.L - 4) dir = this.lastDir ? this.lastDir.clone() : dir; dir.y = 0; if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1); dir.normalize(); this.lastDir = dir.clone();
-    const roadY = (q) => { const hc = height(q.x, q.z); const yc = Math.min(Math.max(q.y, hc), hc + 0.35); return Math.min(Math.max(yc, hc - 0.25), hc + 0.3) + 0.05 + 0.05; };
-    const front = this.pointAt(s + 1.6), rear = this.pointAt(s - 1.6); const yF = roadY(front), yR = roadY(rear);
-    const pos = p.clone(); const yGround = (yF + yR) / 2 - 0.1;
-    const pitch = Math.atan2(yF - yR, 3.2);
-    const yaw = Math.atan2(-dir.x, -dir.z); const tgt = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
-    this.truck.position.set(pos.x, yGround + 0.15 + Math.sin(this.t * 7.1) * 0.006 * (s < this.L - 1 ? 1 : 0), pos.z);
-    if (dt === 0) this.truck.quaternion.copy(tgt); else this.truck.quaternion.slerp(tgt, Math.min(1, dt * 8));
-    // the wheel follows the bend
-    const turn = THREE.MathUtils.clamp((this.prevYaw === undefined ? 0 : ((yaw - this.prevYaw + Math.PI * 3) % (Math.PI * 2) - Math.PI)) / Math.max(dt, 1e-3) * 2.5, -1.2, 1.2); this.prevYaw = yaw;
-    this.wheel.rotation.z += (turn - this.wheel.rotation.z) * Math.min(1, dt * 3);
+    // dead-centre on the graded centreline; all four tyres sampled on the road surface (pitch/roll from the wheels, filtered: no shake)
+    const v = this.veh; v.placeOnRoad(this.road, s, 1, dt);
+    // steering angle from the path curvature over the wheelbase (Ackermann)
+    const k = (() => { const a = this.road, s0 = Math.max(0, s - 4), s1 = Math.min(a.L, s + 4); const p0 = roadAtL(a, s0), p1 = roadAtL(a, s1); let d = Math.atan2(p1.tx, p1.tz) - Math.atan2(p0.tx, p0.tz); d = Math.atan2(Math.sin(d), Math.cos(d)); return d / Math.max(1, s1 - s0); })();
+    const want = Math.atan(3.2 * k); v.steer += (want - v.steer) * Math.min(1, (dt || 1) * 4); v.wheelSpin += (this.speed || 0) * (dt || 0) / 0.39; v.animParts(dt || 0);
+    this.wheel.rotation.z = v.steer * 2.6;
   }
   say(line) {
     // no spoken audio: radio beep + typed text only (Aidyn's rule)
@@ -141,8 +132,8 @@ export class Intro {
     if (this.done) return; this.done = true; const g = this.g; const a = g.audio;
     a.stopLoop('truck', 0.3); a.stopLoop('truckIdle', 0.3); a.birds(false); g.subtitle(null);
     for (const l of this.lines) l.said = true;
-    this.truck.remove(g.camera); g.camera.remove(this.lhGroup); g.scene.remove(this.truck); g.scene.add(g.camera);
-    this.truck.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    this.truck.remove(g.camera); g.camera.remove(this.lhGroup); g.scene.add(g.camera);
+    if (this.rh) this.rh.removeFromParent(); const v = this.veh; if (this.skipping || this.t < this.T) this.place(this.L, 0); v.engine = false; v.v = 0; v.setInside(false); v.save(); // parked at the lot, exactly where it stopped
     g.onIntroDone && g.onIntroDone();
   }
 }

@@ -2,6 +2,7 @@
 // ADS, bolt cycling with brass ejection, detachable 5-round box magazine. Recoil moves only the rifle and the hands;
 // the player camera never moves.
 import * as THREE from 'three';
+import { skinRifle } from './realguns.js';
 import { buildHand, poseHand, lerpPose, HAND_POSES, aimForearm } from '../hands.js';
 import { basisQuat } from '../viewmodel.js';
 import { flashSprite, radialSprite } from '../textures.js';
@@ -19,7 +20,7 @@ export const RIFLE_HANDS = { // tunables (rifle space: -z = muzzle, +y = up)
 export class RifleVM {
   constructor(vm, audio) {
     this.vm = vm; this.audio = audio; this.g = new THREE.Group(); vm.camera.add(this.g); this.g.visible = false; this.k = 0; this.want = false; this.t = 0; this.sx = 0; this.sy = 0;
-    this.M = rifleMaterials(); this.holder = new THREE.Group(); this.g.add(this.holder); this.rifle = buildRifle(this.M, { light: true }); this.holder.add(this.rifle); const U = this.U = this.rifle.userData;
+    this.M = rifleMaterials(); this.holder = new THREE.Group(); this.g.add(this.holder); this.rifle = buildRifle(this.M, { light: true }); this.holder.add(this.rifle); const U = this.U = this.rifle.userData; this._real = skinRifle(this.rifle, (y, zr) => { this._scopeY = y; this._eyeZ = zr + 0.075; });
     this.ammo = { mag: 0, chamber: 0, reserve: 0, cap: RIFLE.magCap }; this.ads = false; this.adsK = 0; this.busy = null; this.recoil = 0; this.recV = 0; this.lightOn = false; this.onEvent = null; this.casings = [];
     // hands
     this.rh = buildHand('R'); this.rifle.add(this.rh); this.lh = buildHand('L'); this.rifle.add(this.lh); this.placeHands();
@@ -34,7 +35,7 @@ export class RifleVM {
     this.lens = U.light.children.find(o => o.isMesh && o.material && o.material.emissive) || null;
     this.g.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } });
     this.hip = V(0.16, -0.115, -0.66); this.hipRot = V(-0.04, 0.1, -0.05);
-    this.adsPos = V(0, -RIFLE.scopeY, -RIFLE.eyeZ - 0.075);
+    this.adsPos = this._real ? V(0, -this._scopeY, -this._eyeZ - 0.075) : V(0, -RIFLE.scopeY, -RIFLE.eyeZ - 0.075);
   }
   placeHands() { // v7: anatomical grip solved against the rifle's signed distance field (grip.js solveRifleGrip)
     const S = this.S = solveRifleGrip(this.rh, this.lh, HAND_POSES, rifleSDF); if (typeof window !== 'undefined') window.rifleGripReport = S.rep;
